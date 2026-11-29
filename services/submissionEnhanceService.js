@@ -1,13 +1,8 @@
 import { callLLM } from "./llmClient.js";
 import { parseJSONResponse } from "../utils/parseJSONResponse.js";
-import { GROQ_QUALITY_MODEL } from "../config/groqModels.js";
+import { LLM_TIERS } from "../config/llmModels.js";
 
 const MAX_CONTENT_CHARS = 70000;
-const ENHANCE_MODEL =
-  typeof process.env.GROQ_SUBMISSION_ENHANCE_MODEL === "string" &&
-  process.env.GROQ_SUBMISSION_ENHANCE_MODEL.trim()
-    ? process.env.GROQ_SUBMISSION_ENHANCE_MODEL.trim()
-    : GROQ_QUALITY_MODEL;
 
 /** Submission types that support AI polish before approve. */
 export function isSubmissionEnhancementSupported(type) {
@@ -198,7 +193,7 @@ export async function enhanceSubmissionContent({ type, content }) {
       { role: "system", content: system },
       { role: "user", content: user },
     ],
-    { model: ENHANCE_MODEL, temperature: 0 }
+    { tier: LLM_TIERS.FREE, temperature: 0 }
   );
 
   let parsed;

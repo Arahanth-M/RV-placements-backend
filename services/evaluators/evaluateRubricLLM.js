@@ -1,5 +1,5 @@
 import { cosineSimilarity, safeGetEmbedding } from "../../utils/embedding.js";
-import { GROQ_QUALITY_MODEL } from "../../config/groqModels.js";
+import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
 import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
 import { logInterviewDsaLlmDebug } from "../interviewDebugLog.js";
@@ -12,9 +12,9 @@ import {
   LLM_GENERATED_EMPTY_MUST_HAVE_COVERAGE,
 } from "./llmGeneratedQuestionScoring.js";
 
-const TOOL_EVAL_MODEL = process.env.GROQ_TOOL_MODEL || GROQ_QUALITY_MODEL;
+const TOOL_EVAL_MODEL = process.env.GROQ_TOOL_MODEL || resolvePaidModel();
 const LLM_GENERATED_GRADING_MODEL =
-  process.env.GROQ_GENERATED_GRADING_MODEL || process.env.GROQ_TOOL_MODEL || GROQ_QUALITY_MODEL;
+  process.env.GROQ_GENERATED_GRADING_MODEL || process.env.GROQ_TOOL_MODEL || resolvePaidModel();
 const SCORING_VERSION = "v3-rubric-strict";
 const RUBRIC_MATCH_THRESHOLD = 0.72;
 const RUBRIC_PARTIAL_THRESHOLD = 0.55;
@@ -671,7 +671,7 @@ Is this answer factually correct and materially responsive to the question?
 Return JSON: { "factuallyCorrect": true|false, "confidence": 0.0, "reason": "one short sentence" }`,
           },
         ],
-        { model: LLM_GENERATED_GRADING_MODEL }
+        { tier: LLM_TIERS.PAID, model: LLM_GENERATED_GRADING_MODEL }
       )
     );
     const factuallyCorrect = parsed?.factuallyCorrect === true;
@@ -896,7 +896,7 @@ const evaluateRubricLLMInner = async ({
                 baseSubscores,
                 strictGenerated: isLlmGenerated,
               }),
-              { model: gradingModel }
+              { tier: LLM_TIERS.PAID, model: gradingModel }
             )
           );
 

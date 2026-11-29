@@ -1,10 +1,10 @@
 import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
 import { logInterviewDsaLlmDebug } from "../interviewDebugLog.js";
-import { GROQ_QUALITY_MODEL } from "../../config/groqModels.js";
+import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
 
 const TOOL_ROUND_FEEDBACK_MODEL =
-  process.env.GROQ_TOOL_MODEL || GROQ_QUALITY_MODEL;
+  process.env.GROQ_TOOL_MODEL || resolvePaidModel();
 
 const toSafeString = (value) => (typeof value === "string" ? value.trim() : "");
 
@@ -99,6 +99,7 @@ Guidelines:
   let parsed = null;
   try {
     const llmText = await callLLM(messages, {
+      tier: LLM_TIERS.PAID,
       model: TOOL_ROUND_FEEDBACK_MODEL,
     });
     parsed = parseJSONResponse(llmText);

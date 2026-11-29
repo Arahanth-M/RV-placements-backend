@@ -1,9 +1,9 @@
 import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
-import { GROQ_QUALITY_MODEL } from "../../config/groqModels.js";
+import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
 
 const TOOL_FINAL_FEEDBACK_MODEL =
-  process.env.GROQ_TOOL_MODEL || GROQ_QUALITY_MODEL;
+  process.env.GROQ_TOOL_MODEL || resolvePaidModel();
 
 const toSafeString = (value) => {
   return typeof value === "string" ? value.trim() : "";
@@ -135,6 +135,7 @@ Return STRICT JSON:
 
   try {
     const llmText = await callLLM(messages, {
+      tier: LLM_TIERS.PAID,
       model: TOOL_FINAL_FEEDBACK_MODEL,
     });
     parsed = parseJSONResponse(llmText);

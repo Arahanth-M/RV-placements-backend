@@ -16,7 +16,7 @@ import mongoose from "mongoose";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GROQ_KEY_SLOTS } from "../config/groqApiKey.js";
-import { GROQ_QUALITY_MODEL } from "../config/groqModels.js";
+import { LLM_TIERS, resolveFreeModel } from "../config/llmModels.js";
 import { callLLM } from "../services/llmClient.js";
 import { parseJSONResponse } from "../utils/parseJSONResponse.js";
 import {
@@ -170,7 +170,7 @@ function collectWork(docs) {
 }
 
 async function callWithRetry(messages, maxTokens, attemptIndex) {
-  const model = GROQ_QUALITY_MODEL;
+  const model = resolveFreeModel();
   const timeoutMs = LLM_TIMEOUT_MS;
   let lastError;
   for (let networkTry = 1; networkTry <= 3; networkTry += 1) {
@@ -183,7 +183,7 @@ async function callWithRetry(messages, maxTokens, attemptIndex) {
       const text = await Promise.race([
         callLLM(messages, {
           apiKeySlot: GROQ_KEY_SLOTS.ADMIN,
-          model,
+          tier: LLM_TIERS.FREE,
           temperature: 0.1,
           max_tokens: maxTokens,
           allowFallback: false,

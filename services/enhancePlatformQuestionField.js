@@ -101,7 +101,8 @@ function jsonSchema(name, properties) {
 }
 
 async function requestParsed(messages, callOptions) {
-  let response = await callLLM(messages, callOptions);
+  const opts = { tier: "free", ...callOptions };
+  let response = await callLLM(messages, opts);
   try {
     return parseJSONResponse(response);
   } catch (error) {
@@ -113,7 +114,7 @@ async function requestParsed(messages, callOptions) {
           content: "Return one JSON object only. Escape newlines inside strings as \\n.",
         },
       ],
-      callOptions
+      opts
     );
     const parsed = parseJSONResponse(response);
     if (!parsed) throw error;

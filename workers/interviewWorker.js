@@ -200,7 +200,7 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
       },
     ];
     try {
-      llmReasoning = await callLLM(reasoningMessages);
+      llmReasoning = await callLLM(reasoningMessages, { tier: "paid" });
     } catch (error) {
       // Keep submit-answer resilient even if provider/network has transient issues.
       console.warn(

@@ -12,7 +12,13 @@ import {
   resolveLlmProvider,
   resolveOpenRouterApiKey,
 } from "../config/llmProvider.js";
-import { resolveFallbackModel, resolveQualityModel } from "../config/llmModels.js";
+import {
+  LLM_TIERS,
+  isLlmFreeEnv,
+  normalizeLlmTier,
+  resolveFallbackForTier,
+  resolveModelForTier,
+} from "../config/llmModels.js";
 
 /** @type {Map<string, import("groq-sdk").Groq>} */
 const groqClientsByApiKey = new Map();
@@ -162,15 +168,23 @@ export const callLLM = async (messages, options = {}) => {
     );
   }
 
-  const defaultModel = resolveQualityModel();
-  const fallbackModel = resolveFallbackModel();
+  const tier = normalizeLlmTier(options?.tier);
+  const defaultModel = resolveModelForTier(tier);
+  const fallbackModel = resolveFallbackForTier(tier);
   const provider = resolveLlmProvider();
 
   try {
-    const selectedModel =
+    // Explicit model: honored for prod paid calls, and for our own fallback retry.
+    // Local / free-tier features otherwise always use resolved free models.
+    const explicitModel =
       typeof options?.model === "string" && options.model.trim()
         ? options.model.trim()
-        : defaultModel;
+        : "";
+    const honorExplicitModel =
+      Boolean(explicitModel) &&
+      (options?._usingFallback === true ||
+        (!isLlmFreeEnv() && tier === LLM_TIERS.PAID));
+    const selectedModel = honorExplicitModel ? explicitModel : defaultModel;
 
     const completion = await createChatCompletion(messages, options, selectedModel);
     const choice = completion?.choices?.[0];
@@ -202,6 +216,7 @@ export const callLLM = async (messages, options = {}) => {
       error?.status === 413;
 
     const alreadyOnFallback =
+      options?._usingFallback === true ||
       options?.model === fallbackModel ||
       options?.model === "llama-3.1-8b-instant" ||
       options?.model === "llama3-8b-8192";
@@ -241,6 +256,7 @@ export const callLLM = async (messages, options = {}) => {
       return callLLM(messages, {
         ...options,
         model: fallbackModel,
+        _usingFallback: true,
         reasoning_effort: options?.reasoning_effort || "low",
         max_completion_tokens: nextMax,
         max_tokens: undefined,

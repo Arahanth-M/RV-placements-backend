@@ -1,8 +1,12 @@
 /**
  * Which LLM HTTP provider callLLM should use.
  *
- * - openrouter: pay-per-go via https://openrouter.ai/api/v1 (prod)
- * - groq: existing Groq free/paid keys (local/dev fallback)
+ * - openrouter: https://openrouter.ai/api/v1 (prod + local)
+ * - groq: existing Groq keys (optional fallback)
+ *
+ * Model billing is separate from provider: see config/llmModels.js tiers.
+ * Free OpenRouter models for enhance/answer/code (+ all local); paid
+ * gpt-oss for mock interviews + prep path on production only.
  *
  * Set LLM_PROVIDER=openrouter|groq to force. Otherwise auto-selects OpenRouter
  * when OPENROUTER_API_KEY is present.

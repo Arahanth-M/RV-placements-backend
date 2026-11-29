@@ -1179,7 +1179,7 @@ export const generateQuestion = async ({
           singleQuestionHrRound,
           doNotRepeatQuestionTexts: repeatTextsForPrompt,
         });
-        const llmText = await callLLM(messages);
+        const llmText = await callLLM(messages, { tier: "paid" });
         const parsed = parseJSONResponse(llmText);
         const generatedQuestions = parseLLMQuestionEntries(parsed?.questions);
         console.log(

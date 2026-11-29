@@ -1,6 +1,6 @@
 import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
-import { GROQ_QUALITY_MODEL } from "../../config/groqModels.js";
+import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
 import {
   attachPrepPathResourceLinks,
   buildPrepPathResourceCatalogPrompt,
@@ -11,7 +11,7 @@ const PREP_PATH_MODEL =
   process.env.GROQ_PREP_PATH_MODEL ||
   process.env.GROQ_ORCHESTRATOR_MODEL ||
   process.env.GROQ_MODEL ||
-  GROQ_QUALITY_MODEL;
+  resolvePaidModel();
 
 const MOTIVATION_SLOGANS = [
   "One focused hour today beats a week of worry — start small, stay consistent.",
@@ -368,6 +368,7 @@ No urls, no hours, no motivationSlogans. resourceId must be from the approved ca
       { role: "user", content: user },
     ],
     {
+      tier: LLM_TIERS.PAID,
       model: PREP_PATH_MODEL,
       apiKeySlot: "prep_path",
       temperature: 0.35,

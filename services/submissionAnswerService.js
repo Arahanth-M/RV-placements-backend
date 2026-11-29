@@ -1,18 +1,9 @@
 import { callLLM } from "./llmClient.js";
 import { parseJSONResponse } from "../utils/parseJSONResponse.js";
 import { assertMergeContentValidForSubmissionType } from "./submissionEnhanceService.js";
-import { GROQ_QUALITY_MODEL } from "../config/groqModels.js";
+import { LLM_TIERS } from "../config/llmModels.js";
 
 const MAX_CONTENT_CHARS = 70000;
-const ANSWER_MODEL =
-  typeof process.env.GROQ_SUBMISSION_ANSWER_MODEL === "string" &&
-  process.env.GROQ_SUBMISSION_ANSWER_MODEL.trim()
-    ? process.env.GROQ_SUBMISSION_ANSWER_MODEL.trim()
-    : typeof process.env.GROQ_SUBMISSION_ENHANCE_MODEL === "string" &&
-        process.env.GROQ_SUBMISSION_ENHANCE_MODEL.trim()
-      ? process.env.GROQ_SUBMISSION_ENHANCE_MODEL.trim()
-      : GROQ_QUALITY_MODEL;
-
 const ANSWER_MAX_TOKENS = 8192;
 
 /** OA / interview question submissions only. */
@@ -116,7 +107,7 @@ export async function generateSubmissionAnswer({ type, content }) {
 
   const raw = await callLLM(
     [{ role: "system", content: ANSWER_SYSTEM_PROMPT }, { role: "user", content: user }],
-    { model: ANSWER_MODEL, temperature: 0.2, max_tokens: ANSWER_MAX_TOKENS }
+    { tier: LLM_TIERS.FREE, temperature: 0.2, max_tokens: ANSWER_MAX_TOKENS }
   );
 
   let parsed = null;

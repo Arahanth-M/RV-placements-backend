@@ -704,15 +704,16 @@ async function generateThemeLockedQuestion(focus) {
   const roundAbout = resolveRoundAbout("HR", theme);
 
   try {
-    const llmText = await callLLM([
-      {
-        role: "system",
-        content:
-          "You are an HR interviewer for campus fresher hiring. Return strict JSON only. No markdown.",
-      },
-      {
-        role: "user",
-        content: `Generate ONE behavioral interview question for a fresher.
+    const llmText = await callLLM(
+      [
+        {
+          role: "system",
+          content:
+            "You are an HR interviewer for campus fresher hiring. Return strict JSON only. No markdown.",
+        },
+        {
+          role: "user",
+          content: `Generate ONE behavioral interview question for a fresher.
 
 Theme id: ${theme}
 Theme label: ${guidance.label}
@@ -735,8 +736,10 @@ Return JSON:
     { "text": "string", "category": "situationClarity|taskClarity|actionOwnership|resultSpecificity|reflection", "importance": "mustHave|goodToHave" }
   ]
 }`,
-      },
-    ]);
+        },
+      ],
+      { tier: "paid" }
+    );
 
     const parsed = parseJSONResponse(llmText);
     const question = toSafeString(parsed?.question);
@@ -749,22 +752,25 @@ Return JSON:
 
     // One repair pass if the model drifted off-theme.
     if (question) {
-      const repairText = await callLLM([
-        {
-          role: "system",
-          content: "Rewrite the interview question. Return strict JSON only.",
-        },
-        {
-          role: "user",
-          content: `This question drifted off theme:
+      const repairText = await callLLM(
+        [
+          {
+            role: "system",
+            content: "Rewrite the interview question. Return strict JSON only.",
+          },
+          {
+            role: "user",
+            content: `This question drifted off theme:
 "${question}"
 
 Rewrite it so it ONLY covers theme "${guidance.label}" (${roundAbout}).
 Must ask about: ${guidance.mustAskAbout}
 
 Return JSON: { "question": "string" }`,
-        },
-      ]);
+          },
+        ],
+        { tier: "paid" }
+      );
       const repaired = toSafeString(parseJSONResponse(repairText)?.question);
       if (repaired && themeLooksAligned(repaired, theme)) {
         return {
