@@ -15,6 +15,13 @@ import {
   isCsFundamentalsRoundType,
   resolveCsFundamentalsQuestionKind,
 } from "../../utils/csFundamentalsRoundPlan.js";
+import {
+  compactCompanyContextForPrompt,
+  formatCandidateProfileForPrompt,
+  PROMPT_BUDGET,
+  trimForPrompt,
+  capTextForLlmPath,
+} from "../../utils/interviewLlmPromptBudget.js";
 
 const MIN_POOL_SIZE = 5;
 const MAX_POOL_SIZE = 10;
@@ -63,12 +70,7 @@ export const inferEvaluationStrategyForRound = (roundType, pickedStrategy) => {
   return "rubric_llm";
 };
 
-const truncateText = (value, max = 350) => {
-  const safe = toSafeString(value);
-  if (!safe) return "";
-  if (safe.length <= max) return safe;
-  return `${safe.slice(0, max - 3).trimEnd()}...`;
-};
+const truncateText = (value, max = 350) => trimForPrompt(value, max);
 
 const normalizeDifficulty = (value) => {
   const safe = toSafeString(value, "medium").toLowerCase();
@@ -504,6 +506,7 @@ const buildQuestionPoolPrompt = ({
   previousFeedback,
   previousScore,
   condensedHistory,
+  candidateProfile,
   requestedCount,
   singleQuestionHrRound = false,
   doNotRepeatQuestionTexts = [],
@@ -513,6 +516,12 @@ const buildQuestionPoolPrompt = ({
   });
   const followUpBlock = buildFollowUpRequirementBlock(adaptiveFollowUp);
   const formattedFeedback = formatPreviousFeedbackForPrompt(previousFeedback);
+  const promptCompany = compactCompanyContextForPrompt(companyContext);
+  const promptProfile = formatCandidateProfileForPrompt(candidateProfile);
+  const promptPreviousAnswer = trimForPrompt(
+    capTextForLlmPath(previousAnswer),
+    PROMPT_BUDGET.answer
+  );
 
   return [
     {
@@ -526,7 +535,7 @@ const buildQuestionPoolPrompt = ({
 
 Generate ${requestedCount} different questions you could ASK NEXT to the candidate.
 
-Company context: ${JSON.stringify(companyContext || {})}
+Company context: ${JSON.stringify(promptCompany)}
 Target candidate: fresher applying for ${toSafeString(companyContext?.role, "the selected role")}
 Round type: ${toSafeString(roundType, "DSA")}
 Round focus/topic: ${toSafeString(roundAbout, "General interview")}
@@ -537,14 +546,17 @@ Interviewer intent: ${adaptiveFollowUp.interviewerIntent}
 ${adaptiveFollowUp.targetRubricGap ? `Target rubric gap to address: ${adaptiveFollowUp.targetRubricGap}` : ""}
 
 Has previous answer in this round: ${hasPreviousAnswer ? "yes" : "no"}
-Previous question: ${truncateText(previousQuestion, 220)}
-Previous answer: ${truncateText(previousAnswer, 320)}
+Previous question: ${truncateText(previousQuestion, PROMPT_BUDGET.question)}
+Previous answer: ${trimForPrompt(promptPreviousAnswer, 320)}
 Previous feedback (what to improve / gaps): ${formattedFeedback}
 Previous score: ${
         Number.isFinite(Number(previousScore)) ? Number(previousScore) : "N/A"
       }
 
-Recent round history: ${JSON.stringify(condensedHistory)}
+Candidate profile (rolling summary — prefer this over replaying old full answers):
+${JSON.stringify(promptProfile)}
+
+Recent round history (short, optional): ${JSON.stringify(condensedHistory)}
 
 Round-specific interviewer rules:
 ${roundRules}
@@ -566,6 +578,7 @@ Rules:
 12) Each rubric point must include: text, category, importance ("mustHave" | "goodToHave" | "redFlag").
 13) Set expectedAnswerMode per the round-specific rules above.
 14) The question must be realistic for the target fresher role; do not test an unrelated professional domain.
+15) Use candidate profile gaps/topics to steer follow-ups; do not ask the candidate to re-explain topics already covered strongly.
 
 Return JSON:
 {
@@ -890,6 +903,7 @@ export const generateQuestion = async ({
   previousScore,
   previousEvaluation = null,
   roundHistory = [],
+  candidateProfile = null,
   placementVisitType,
   placementCluster,
   placementYear,
@@ -1109,20 +1123,25 @@ export const generateQuestion = async ({
       difficulty,
     });
 
+    // Prefer candidate profile; keep at most last-1 history row as a tiny safety net.
     const condensedHistory = Array.isArray(roundHistory)
       ? roundHistory
-          .slice(-3)
+          .slice(-1)
           .map((item, index) => ({
             index: index + 1,
-            question: truncateText(item?.question, 180),
-            answer: truncateText(item?.answer, 220),
-            feedback: truncateText(item?.feedback, 180),
+            question: truncateText(item?.question, PROMPT_BUDGET.historyQuestion),
+            answer: truncateText(
+              capTextForLlmPath(item?.answer),
+              PROMPT_BUDGET.historyAnswer
+            ),
+            feedback: truncateText(item?.feedback, PROMPT_BUDGET.historyFeedback),
             score:
               Number.isFinite(Number(item?.score)) && Number(item?.score) >= 0
                 ? Number(item?.score)
                 : null,
           }))
       : [];
+    const promptCandidateProfile = formatCandidateProfileForPrompt(candidateProfile);
 
     const cacheKey = buildQuestionPoolCacheKey({
       companyContext,
@@ -1175,6 +1194,7 @@ export const generateQuestion = async ({
           previousFeedback,
           previousScore,
           condensedHistory,
+          candidateProfile: promptCandidateProfile,
           requestedCount: llmRequestCount,
           singleQuestionHrRound,
           doNotRepeatQuestionTexts: repeatTextsForPrompt,

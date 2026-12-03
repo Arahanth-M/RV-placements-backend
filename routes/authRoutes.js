@@ -14,6 +14,8 @@ import {
   collegeOnboardingRequestSchema,
   privacyConsentAcceptSchema,
   featureConsentAcceptSchema,
+  age18PlusConfirmSchema,
+  completePendingPrivacySchema,
 } from "../validations/auth.validation.js";
 import {
   signBlockedLoginIntentToken,
@@ -34,6 +36,18 @@ import {
   buildAllFeatureConsentStatuses,
   getFeatureConsentStatuses,
 } from "../services/featureConsentService.js";
+import {
+  acceptAge18PlusConfirmation,
+  buildAgeConfirmationStatus,
+  getAgeConfirmationStatus,
+} from "../services/ageConfirmationService.js";
+import {
+  PENDING_PRIVACY_COOKIE,
+  PENDING_PRIVACY_REASON,
+  completePendingPrivacyRegistration,
+  pendingPrivacyCookieOptions,
+  signPendingPrivacyRegistration,
+} from "../services/pendingPrivacyRegistration.js";
 
 const router = express.Router();
 
@@ -79,7 +93,15 @@ const redirectToAuthCallback = (req, res, query) => {
   const clientUrl = getClientBaseUrl(req);
   res.clearCookie("oauth_client_origin", { path: "/" });
   res.clearCookie("oauth_flow", { path: "/" });
+  res.clearCookie("age18_confirmed", { path: "/" });
   return res.redirect(`${clientUrl}${urls.FRONTEND_AUTH_CALLBACK_PATH}?${query}`);
+};
+
+const parseAge18QueryFlag = (req) => {
+  const raw = String(req.query?.age18 || "")
+    .trim()
+    .toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
 };
 
 const JWT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -160,6 +182,11 @@ router.get("/google", captureOAuthClientOrigin, (req, res, next) => {
   } else {
     res.clearCookie("oauth_flow", { path: "/" });
   }
+  if (parseAge18QueryFlag(req)) {
+    res.cookie("age18_confirmed", "1", oauthCookieOptions());
+  } else {
+    res.clearCookie("age18_confirmed", { path: "/" });
+  }
   const googleOpts = {
     session: false,
     scope: ["profile", "email"],
@@ -177,6 +204,11 @@ router.get("/google/admin", captureOAuthClientOrigin, (req, res, next) => {
     .toLowerCase();
   const flow = intent === "platform" ? "platform_admin" : "admin";
   res.cookie("oauth_flow", flow, oauthCookieOptions());
+  if (parseAge18QueryFlag(req)) {
+    res.cookie("age18_confirmed", "1", oauthCookieOptions());
+  } else {
+    res.clearCookie("age18_confirmed", { path: "/" });
+  }
   return passport.authenticate("google", {
     session: false,
     scope: ["profile", "email"],
@@ -189,6 +221,14 @@ router.get(
   "/google/signup",
   captureOAuthClientOrigin,
   setOAuthFlowCookie("signup"),
+  (req, res, next) => {
+    if (parseAge18QueryFlag(req)) {
+      res.cookie("age18_confirmed", "1", oauthCookieOptions());
+    } else {
+      res.clearCookie("age18_confirmed", { path: "/" });
+    }
+    return next();
+  },
   passport.authenticate("google", {
     session: false,
     scope: ["profile", "email"],
@@ -250,6 +290,29 @@ router.get(
         }
         if (info && info.reason === "not_found") {
           return redirectToAuthCallback(req, res, "login=failed&reason=not_found");
+        }
+        if (info && info.reason === PENDING_PRIVACY_REASON) {
+          try {
+            const pendingToken = signPendingPrivacyRegistration(
+              info.pendingProfile || {}
+            );
+            res.cookie(
+              PENDING_PRIVACY_COOKIE,
+              pendingToken,
+              pendingPrivacyCookieOptions()
+            );
+            return redirectToAuthCallback(req, res, "pending_privacy=1");
+          } catch (pendingErr) {
+            console.error(
+              "pending privacy registration cookie failed:",
+              pendingErr?.message || pendingErr
+            );
+            return redirectToAuthCallback(
+              req,
+              res,
+              "login=failed&reason=privacy_pending_failed"
+            );
+          }
         }
         return redirectToAuthCallback(req, res, "login=failed");
       }
@@ -443,6 +506,13 @@ router.get("/current_user", authJWT, async (req, res) => {
     console.error("current_user privacyConsent:", error?.message || error);
   }
 
+  let ageConfirmation = buildAgeConfirmationStatus(null);
+  try {
+    ageConfirmation = await getAgeConfirmationStatus(claims._id);
+  } catch (error) {
+    console.error("current_user ageConfirmation:", error?.message || error);
+  }
+
   let featureConsents = buildAllFeatureConsentStatuses(null);
   try {
     featureConsents = await getFeatureConsentStatuses(claims._id);
@@ -457,6 +527,7 @@ router.get("/current_user", authJWT, async (req, res) => {
     spcCluster,
     testEmailAccess,
     privacyConsent,
+    ageConfirmation,
     featureConsents,
   });
 });
@@ -504,6 +575,110 @@ router.post(
     } catch (err) {
       console.error("POST /api/auth/feature-consent:", err?.message || err);
       return res.status(500).json({ error: "Failed to record feature consent" });
+    }
+  }
+);
+
+/**
+ * Finish general registration only after Privacy Policy Accept & Continue.
+ * Until this succeeds, no User1 (email) row is created for new general users.
+ */
+router.post(
+  "/complete-pending-privacy",
+  validateRequest(completePendingPrivacySchema),
+  async (req, res) => {
+    try {
+      const token = req.cookies?.[PENDING_PRIVACY_COOKIE];
+      const result = await completePendingPrivacyRegistration({
+        token,
+        privacyPolicyVersion: req.body.privacyPolicyVersion,
+      });
+
+      if (!result.ok) {
+        const status =
+          result.reason === "version_mismatch"
+            ? 409
+            : result.reason === "age_required"
+              ? 400
+              : 401;
+        return res.status(status).json({
+          error:
+            result.reason === "version_mismatch"
+              ? "Privacy policy version is out of date. Refresh and try again."
+              : result.reason === "age_required"
+                ? "Please confirm you are 18+ on the sign-in screen and try again."
+                : "Your sign-in session expired. Please sign in again.",
+          reason: result.reason,
+        });
+      }
+
+      res.clearCookie(PENDING_PRIVACY_COOKIE, { path: "/" });
+      res.clearCookie("age18_confirmed", { path: "/" });
+      setTokenCookie(res, result.user, { isAdminSession: false });
+
+      return res.json({
+        success: true,
+        user: {
+          _id: result.user._id,
+          email: result.user.email,
+          username: result.user.username,
+          profilePicture: result.user.profilePicture,
+          role: result.user.role,
+        },
+        privacyConsent: result.privacyConsent,
+        ageConfirmation: result.ageConfirmation,
+      });
+    } catch (err) {
+      console.error(
+        "POST /api/auth/complete-pending-privacy:",
+        err?.message || err
+      );
+      return res
+        .status(500)
+        .json({ error: "Failed to complete registration" });
+    }
+  }
+);
+
+/** Clear deferred privacy registration without creating an account. */
+router.post("/cancel-pending-privacy", (req, res) => {
+  res.clearCookie(PENDING_PRIVACY_COOKIE, { path: "/" });
+  res.clearCookie("age18_confirmed", { path: "/" });
+  return res.json({ success: true });
+});
+
+/** Record affirmative 18+ age confirmation (general platform). */
+router.post(
+  "/age-confirmation",
+  authJWT,
+  validateRequest(age18PlusConfirmSchema),
+  async (req, res) => {
+    try {
+      if (!req.user?._id) {
+        return res.status(401).json({ error: messages.ERROR.NOT_AUTHENTICATED });
+      }
+
+      const result = await acceptAge18PlusConfirmation(req.user._id);
+
+      if (!result.ok) {
+        const status = result.reason === "not_found" ? 404 : 400;
+        return res.status(status).json({
+          error:
+            result.reason === "not_found"
+              ? "User not found"
+              : "Could not record age confirmation",
+          reason: result.reason,
+          ageConfirmation: result.ageConfirmation,
+        });
+      }
+
+      return res.json({
+        success: true,
+        ageConfirmation: result.ageConfirmation,
+      });
+    } catch (err) {
+      console.error("POST /api/auth/age-confirmation:", err?.message || err);
+      return res.status(500).json({ error: "Failed to record age confirmation" });
     }
   }
 );

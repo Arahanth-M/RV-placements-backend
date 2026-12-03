@@ -551,6 +551,7 @@ export const startRound = async (sessionId) => {
     previousFeedback: "",
     previousScore: null,
     roundHistory: [],
+    candidateProfile: session.candidateProfile || null,
     placementVisitType: session.placementVisitType,
     placementCluster: session.placementCluster,
     placementYear: session.placementYear,
@@ -1028,6 +1029,25 @@ export const deleteUserPlatformInterviewAnalytics = async (userId) => {
     contentScope: "platform",
   });
   return { deletedCount: result?.deletedCount || 0 };
+};
+
+/**
+ * DPDP: permanently delete one interview session owned by the user.
+ * Does not modify any other documents.
+ */
+export const deleteUserInterviewSessionForUser = async (userId, sessionId) => {
+  const uid = String(userId || "").trim();
+  const id = String(sessionId || "").trim();
+  if (!uid || !id) {
+    return { deleted: false, deletedCount: 0, sessionId: null };
+  }
+  const result = await InterviewSession.deleteOne({ _id: id, userId: uid });
+  const deletedCount = Number(result?.deletedCount) || 0;
+  return {
+    deleted: deletedCount > 0,
+    deletedCount,
+    sessionId: id,
+  };
 };
 
 export const updateSession = async (sessionId, data) => {

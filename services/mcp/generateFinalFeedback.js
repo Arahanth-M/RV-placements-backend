@@ -1,6 +1,10 @@
 import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
 import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
+import {
+  buildTranscriptForPrompt,
+  compactCompanyContextForFinalPrompt,
+} from "../../utils/interviewLlmPromptBudget.js";
 
 const TOOL_FINAL_FEEDBACK_MODEL =
   process.env.GROQ_TOOL_MODEL || resolvePaidModel();
@@ -31,6 +35,8 @@ const safeString = (value) => (typeof value === "string" ? value.trim() : "");
 /**
  * MCP tool: generateFinalFeedback
  * Generates final strengths/weaknesses/improvement plan from interview transcript.
+ *
+ * Full transcript stays in the session/UI; only a trimmed copy is sent to the LLM.
  */
 export const generateFinalFeedback = async ({ transcript, companyContext = {} }) => {
   const safeTranscript = Array.isArray(transcript) ? transcript : [];
@@ -61,6 +67,9 @@ export const generateFinalFeedback = async ({ transcript, companyContext = {} })
       ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
       : 0;
 
+  const promptTranscript = buildTranscriptForPrompt(safeTranscript);
+  const promptCompany = compactCompanyContextForFinalPrompt(companyContext);
+
   const messages = [
     {
       role: "system",
@@ -74,17 +83,10 @@ export const generateFinalFeedback = async ({ transcript, companyContext = {} })
 Average score: ${avgScore}/10
 
 Company context (use for company-specific roadmap; do not invent roles or guarantees):
-${JSON.stringify({
-  name: companyContext?.name || companyContext?.companyName,
-  rounds: companyContext?.rounds || [],
-  mustDoTopics: companyContext?.mustDoTopics || [],
-  interviewQuestions: (companyContext?.interviewQuestions || []).slice?.(0, 5),
-  onlineQuestions: (companyContext?.onlineQuestions || []).slice?.(0, 5),
-  prevCodingQuestions: (companyContext?.prevCodingQuestions || []).slice?.(0, 5),
-})}
+${JSON.stringify(promptCompany)}
 
-Interview transcript JSON:
-${JSON.stringify(safeTranscript)}
+Interview transcript JSON (answers/questions already truncated for length):
+${JSON.stringify(promptTranscript)}
 
 Generate FINAL interview feedback.
 

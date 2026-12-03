@@ -11,6 +11,12 @@ import {
   isLlmGeneratedQuestionSource,
   LLM_GENERATED_EMPTY_MUST_HAVE_COVERAGE,
 } from "./llmGeneratedQuestionScoring.js";
+import {
+  capTextForLlmPath,
+  compactCompanyContextForPrompt as compactCompanyContextShared,
+  PROMPT_BUDGET,
+  trimForPrompt,
+} from "../../utils/interviewLlmPromptBudget.js";
 
 const TOOL_EVAL_MODEL = process.env.GROQ_TOOL_MODEL || resolvePaidModel();
 const LLM_GENERATED_GRADING_MODEL =
@@ -18,10 +24,9 @@ const LLM_GENERATED_GRADING_MODEL =
 const SCORING_VERSION = "v3-rubric-strict";
 const RUBRIC_MATCH_THRESHOLD = 0.72;
 const RUBRIC_PARTIAL_THRESHOLD = 0.55;
-const MAX_PROMPT_ANSWER_CHARS = Number(process.env.EVAL_PROMPT_ANSWER_CHARS || 1400);
-const MAX_PROMPT_QUESTION_CHARS = Number(process.env.EVAL_PROMPT_QUESTION_CHARS || 320);
-const MAX_PROMPT_REASONING_CHARS = Number(process.env.EVAL_PROMPT_REASONING_CHARS || 260);
-const MAX_PROMPT_COMPANY_CHARS = Number(process.env.EVAL_PROMPT_COMPANY_CHARS || 700);
+const MAX_PROMPT_ANSWER_CHARS = PROMPT_BUDGET.answer;
+const MAX_PROMPT_QUESTION_CHARS = PROMPT_BUDGET.question;
+const MAX_PROMPT_REASONING_CHARS = PROMPT_BUDGET.reasoning;
 const MAX_PROMPT_RUBRIC_POINTS = Number(process.env.EVAL_PROMPT_RUBRIC_POINTS || 8);
 const LLM_CACHE_ENABLED = process.env.EVAL_LLM_CACHE !== "0";
 const LLM_CACHE_LIMIT = Number(process.env.EVAL_LLM_CACHE_LIMIT || 400);
@@ -43,32 +48,8 @@ const clamp01 = (value) => {
 const toSafeString = (value, fallback = "") =>
   typeof value === "string" && value.trim() ? value.trim() : fallback;
 
-const trimForPrompt = (value, maxChars) => {
-  const text = toSafeString(value);
-  if (!text) return "";
-  if (!Number.isFinite(maxChars) || maxChars <= 0) return text;
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars - 3).trimEnd()}...`;
-};
-
-const compactCompanyContextForPrompt = (companyContext) => {
-  if (!companyContext || typeof companyContext !== "object") return {};
-  const compact = {
-    name: companyContext?.name,
-    role: companyContext?.role,
-    domain: companyContext?.domain,
-    techStack: companyContext?.techStack,
-    interviewFocus: companyContext?.interviewFocus,
-    skills: companyContext?.skills,
-  };
-  const serialized = trimForPrompt(JSON.stringify(compact), MAX_PROMPT_COMPANY_CHARS);
-  if (!serialized) return {};
-  try {
-    return JSON.parse(serialized);
-  } catch {
-    return { snippet: serialized };
-  }
-};
+const compactCompanyContextForPrompt = (companyContext) =>
+  compactCompanyContextShared(companyContext, PROMPT_BUDGET.company);
 
 const sanitizeRubricForPrompt = (rubricPoints = []) => {
   const points = Array.isArray(rubricPoints) ? rubricPoints : [];
@@ -609,7 +590,7 @@ const buildLLMGradingPrompt = ({
   {
     role: "user",
     content: `Question: ${trimForPrompt(question, MAX_PROMPT_QUESTION_CHARS)}
-Candidate Answer: ${trimForPrompt(answer, MAX_PROMPT_ANSWER_CHARS)}
+Candidate Answer: ${trimForPrompt(capTextForLlmPath(answer), MAX_PROMPT_ANSWER_CHARS)}
 Question Type: ${type}
 Company Context: ${JSON.stringify(compactCompanyContextForPrompt(companyContext))}
 ${
@@ -661,7 +642,7 @@ const assessGeneratedQuestionFactuality = async ({ question, answer, type }) => 
           {
             role: "user",
             content: `Question (${type}): ${trimForPrompt(question, MAX_PROMPT_QUESTION_CHARS)}
-Candidate answer: ${trimForPrompt(answer, MAX_PROMPT_ANSWER_CHARS)}
+Candidate answer: ${trimForPrompt(capTextForLlmPath(answer), MAX_PROMPT_ANSWER_CHARS)}
 
 Is this answer factually correct and materially responsive to the question?
 - "factuallyCorrect": true only if core claims are correct for the question.

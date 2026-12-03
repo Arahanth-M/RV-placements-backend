@@ -19,6 +19,27 @@ import {
   loginQuota,
   shouldEnforceLoginQuota,
 } from "./loginQuota.js";
+import { applyAge18PlusFromOAuthFlag } from "./ageConfirmationService.js";
+import { PENDING_PRIVACY_REASON } from "./pendingPrivacyRegistration.js";
+import { PRIVACY_POLICY_VERSION } from "../config/privacyPolicy.js";
+
+function oauthAge18Affirmed(req) {
+  const cookie = String(req?.cookies?.age18_confirmed || "")
+    .trim()
+    .toLowerCase();
+  return cookie === "1" || cookie === "true" || cookie === "yes";
+}
+
+/** General / signup: defer User1 create until privacy Accept & Continue. */
+function shouldDeferNewUserForPrivacyConsent(req) {
+  const flow = String(req?.cookies?.oauth_flow || "")
+    .trim()
+    .toLowerCase();
+  // Campus / SPC / admin create immediately. Empty flow and signup defer.
+  if (flow === "campus" || flow === "spc") return false;
+  if (flow === "admin" || flow === "platform_admin") return false;
+  return true;
+}
 
 /** Google may expose the avatar on photos[], _json.picture, or legacy profile.picture */
 function pictureFromGoogleProfile(profile) {
@@ -135,6 +156,7 @@ passport.use(
         }
 
         if (isAdminLogin) {
+          const age18Affirmed = oauthAge18Affirmed(req);
           const [existingAdminByGoogleId, existingAdminByEmail] = await Promise.all([
             User1.findOne({ googleId: profile.id }),
             User1.findOne({ email: normalizedEmail }),
@@ -147,6 +169,7 @@ passport.use(
             if (displayName) adminUser.username = displayName;
             if (picture) adminUser.profilePicture = picture;
             adminUser.lastLoginAt = new Date();
+            applyAge18PlusFromOAuthFlag(adminUser, age18Affirmed);
             await adminUser.save();
             recordDauActivitySafe(adminUser, { action: "login" });
             return done(null, adminUser);
@@ -158,6 +181,12 @@ passport.use(
             email: normalizedEmail,
             profilePicture: picture,
             lastLoginAt: new Date(),
+            ...(age18Affirmed
+              ? {
+                  age18PlusConfirmed: true,
+                  age18PlusConfirmedAt: new Date(),
+                }
+              : {}),
           }).save();
 
           recordDauActivitySafe(createdAdminUser, { action: "login" });
@@ -173,8 +202,49 @@ passport.use(
         console.timeEnd("auth:db_parallel");
 
         const existingUser = existingUserByGoogleId || existingUserByEmail;
+        const age18Affirmed = oauthAge18Affirmed(req);
+        const age18Fields = age18Affirmed
+          ? {
+              age18PlusConfirmed: true,
+              age18PlusConfirmedAt: new Date(),
+            }
+          : {};
 
         if (existingUser) {
+          const policyVersion = String(
+            existingUser.privacyPolicyVersion || ""
+          ).trim();
+          const hasCurrentPrivacyConsent =
+            Boolean(existingUser.privacyConsentAcceptedAt) &&
+            policyVersion === PRIVACY_POLICY_VERSION;
+
+          // General: do not issue a session until Privacy Policy is accepted.
+          if (
+            shouldDeferNewUserForPrivacyConsent(req) &&
+            !hasCurrentPrivacyConsent
+          ) {
+            const username =
+              displayName ||
+              existingUser.username ||
+              studentRecord?.name ||
+              (normalizedEmail.includes("@")
+                ? normalizedEmail.split("@")[0]
+                : "Student");
+            return done(null, false, {
+              reason: PENDING_PRIVACY_REASON,
+              pendingProfile: {
+                googleId: profile.id,
+                email: normalizedEmail,
+                username,
+                profilePicture: picture || existingUser.profilePicture || "",
+                age18Confirmed:
+                  age18Affirmed || Boolean(existingUser.age18PlusConfirmed),
+                sendWelcome: false,
+                displayNameForWelcome: username,
+              },
+            });
+          }
+
           const previousLastLoginAt = existingUser.lastLoginAt
             ? new Date(existingUser.lastLoginAt)
             : null;
@@ -192,6 +262,7 @@ passport.use(
           if (!existingUser.role) {
             existingUser.role = "student";
           }
+          applyAge18PlusFromOAuthFlag(existingUser, age18Affirmed);
 
           console.time("auth:user_update_save");
           try {
@@ -205,6 +276,30 @@ passport.use(
 
           recordDauActivitySafe(existingUser, { action: "login" });
           return done(null, existingUser);
+        }
+
+        // General dashboard: do not create User1 (store email) until the user
+        // accepts the Privacy Policy via Accept & Continue.
+        if (shouldDeferNewUserForPrivacyConsent(req)) {
+          const username =
+            displayName ||
+            studentRecord?.name ||
+            (normalizedEmail.includes("@")
+              ? normalizedEmail.split("@")[0]
+              : "Student");
+          return done(null, false, {
+            reason: PENDING_PRIVACY_REASON,
+            pendingProfile: {
+              googleId: profile.id,
+              email: normalizedEmail,
+              username,
+              profilePicture: picture,
+              age18Confirmed: age18Affirmed,
+              sendWelcome: Boolean(studentRecord),
+              displayNameForWelcome:
+                displayName || studentRecord?.name || "Student",
+            },
+          });
         }
 
         if (!studentRecord) {
@@ -222,6 +317,7 @@ passport.use(
               profilePicture: picture,
               role: "student",
               lastLoginAt: new Date(),
+              ...age18Fields,
             }).save();
           } finally {
             console.timeEnd("auth:user_create_no_profile");
@@ -241,6 +337,7 @@ passport.use(
             profilePicture: picture,
             role: "student",
             lastLoginAt: new Date(),
+            ...age18Fields,
           }).save();
         } finally {
           console.timeEnd("auth:user_create");

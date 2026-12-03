@@ -51,6 +51,16 @@ const user1Schema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    /** DPDP / product: user affirmed they are 18+ before or at sign-in. */
+    age18PlusConfirmed: {
+      type: Boolean,
+      default: false,
+    },
+    /** Timestamp of the 18+ affirmation (pre-login checkbox or in-app gate). */
+    age18PlusConfirmedAt: {
+      type: Date,
+      default: null,
+    },
     /** DPDP: timestamp when the user accepted the current privacy notice. */
     privacyConsentAcceptedAt: {
       type: Date,

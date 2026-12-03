@@ -88,6 +88,12 @@ import {
   ACCOUNT_DELETE_CHECKLIST,
   deleteGeneralUserAccount,
 } from "../services/accountDeletionService.js";
+import { generateCompanyAboutText } from "../services/generateCompanyAboutService.js";
+import { createPlatformListedCompany } from "../services/createPlatformCompanyService.js";
+import {
+  GENERAL_COMPANY_CATEGORIES,
+  parseGeneralCompanyCategoryParam,
+} from "../utils/generalCompanyCategory.js";
 
 const router = express.Router();
 router.use(authJWT);
@@ -586,6 +592,70 @@ router.put("/companies/:id/enhance-completion", async (req, res) => {
     return res.status(status).json({
       error: error?.message || "Failed to save enhance completion",
       code: error?.code || undefined,
+    });
+  }
+});
+
+/**
+ * Generate "About the Company" via free-tier LLM (Groq / OpenRouter free models).
+ * Does not write to the database.
+ */
+router.post("/companies/generate-about", async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return res.status(400).json({ error: "Company name is required." });
+    }
+    const categoryId = parseGeneralCompanyCategoryParam(body.categoryId);
+    const categoryLabel =
+      GENERAL_COMPANY_CATEGORIES.find((row) => row.id === categoryId)?.label || "";
+    const about = await generateCompanyAboutText(name, categoryLabel);
+    return res.json({ about });
+  } catch (error) {
+    const message = String(error?.message || "Failed to generate About the Company");
+    const missingKey =
+      message.includes("Missing GROQ_KEY_") ||
+      message.includes("Missing GROQ_API_KEY") ||
+      message.includes("OPENROUTER_API_KEY");
+    const status = missingKey ? 503 : Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("[platform-admin] generate-about:", message);
+    }
+    return res.status(status).json({
+      error: missingKey
+        ? "About generation is not configured (missing OPENROUTER_API_KEY or GROQ_KEY_ADMIN)."
+        : message,
+    });
+  }
+});
+
+/**
+ * Insert-only: append a new company to `companies` for /general.
+ * Never updates existing company documents. No company_visits row.
+ */
+router.post("/companies", async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const out = await createPlatformListedCompany(
+      {
+        name: body.name,
+        categoryId: body.categoryId,
+        about: body.about,
+      },
+      {
+        name: req.user?.username || req.user?.name || "",
+        email: req.user?.email || "",
+      }
+    );
+    return res.status(201).json(out);
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("[platform-admin] create company:", error?.message || error);
+    }
+    return res.status(status).json({
+      error: error?.message || "Failed to create company",
     });
   }
 });

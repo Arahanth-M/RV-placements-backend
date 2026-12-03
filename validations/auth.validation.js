@@ -28,6 +28,17 @@ export const privacyConsentAcceptSchema = Joi.object({
   accepted: Joi.boolean().valid(true).required(),
 }).unknown(false);
 
+/** Affirmative 18+ age confirmation for the general platform. */
+export const age18PlusConfirmSchema = Joi.object({
+  confirmed: Joi.boolean().valid(true).required(),
+}).unknown(false);
+
+/** Complete deferred general registration after Privacy Policy Accept & Continue. */
+export const completePendingPrivacySchema = Joi.object({
+  privacyPolicyVersion: Joi.string().trim().min(1).max(64).required(),
+  accepted: Joi.boolean().valid(true).required(),
+}).unknown(false);
+
 /** Affirmative DPDP feature-level consent (AI interview / checkout / PrepPath / coach). */
 export const featureConsentAcceptSchema = Joi.object({
   feature: Joi.string()

@@ -99,6 +99,28 @@ export async function getPrepPathPlanForUser(userId, planId) {
 }
 
 /**
+ * DPDP: permanently delete one PrepPath plan owned by the user.
+ * No-op for other users' plans (ownership enforced in the filter).
+ * Does not modify any other documents.
+ *
+ * @returns {Promise<{ deleted: boolean, deletedCount: number, planId: string|null }>}
+ */
+export async function deletePrepPathPlanForUser(userId, planId) {
+  const uid = String(userId || "").trim();
+  const id = String(planId || "").trim();
+  if (!uid || !id) {
+    return { deleted: false, deletedCount: 0, planId: null };
+  }
+  const result = await PrepPathPlan.deleteOne({ _id: id, userId: uid });
+  const deletedCount = Number(result?.deletedCount) || 0;
+  return {
+    deleted: deletedCount > 0,
+    deletedCount,
+    planId: id,
+  };
+}
+
+/**
  * Generate + persist a PrepPath plan.
  * Writes to prep_path_plans (+ prep_path_usage when campus quota applies) and
  * upserts user_prep_resume_digests when a new resume is parsed.

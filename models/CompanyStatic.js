@@ -27,12 +27,18 @@ const companyStaticSchema = new mongoose.Schema(
     verifiedAt: { type: Date, default: null },
     /** Admin-only notes for verification review (editable any time). */
     verifiedNotes: { type: String, trim: true, default: "" },
+    /**
+     * When true, company appears on `/general` Student Corner even without a campus visit.
+     * Set only on platform-admin create; never rewrite existing rows unless explicitly opted in.
+     */
+    platformListed: { type: Boolean, default: false },
     submittedBy: submittedBySchema,
   },
   { timestamps: true }
 );
 
 companyStaticSchema.index({ nameKey: 1 }, { unique: true });
+companyStaticSchema.index({ platformListed: 1 });
 
 // Invalidate GET /api/companies/:id Redis cache when a `companies` row is removed
 companyStaticSchema.post("deleteOne", { document: false, query: true }, async function (res) {

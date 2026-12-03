@@ -353,6 +353,18 @@ const interviewSessionSchema = new mongoose.Schema(
       summaryFeedback: { type: String, trim: true },
       companyRoadmap: [{ type: String, trim: true }],
     },
+    /**
+     * Rolling interview summary for LLM prompts (not shown as primary UI transcript).
+     * Full Q/A remain on rounds[].questions[]; this only reduces prompt history size.
+     */
+    candidateProfile: {
+      strengths: { type: [String], default: [] },
+      gaps: { type: [String], default: [] },
+      topicsCovered: { type: [String], default: [] },
+      recentScores: { type: [Number], default: [] },
+      summary: { type: String, trim: true, default: "" },
+      updatedAt: { type: Date, default: null },
+    },
   },
   { timestamps: true }
 );

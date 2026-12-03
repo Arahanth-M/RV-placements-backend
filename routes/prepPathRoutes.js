@@ -7,6 +7,7 @@ import { collegeIdFromUser } from "../utils/collegeScope.js";
 import {
   generateAndSavePrepPathPlan,
   getPrepPathPlanForUser,
+  deletePrepPathPlanForUser,
   getPrepPathQuota,
   getCompanyPrepPathPeerDemand,
   listRecentPrepPathPlans,
@@ -357,6 +358,46 @@ router.get("/plans/:id", async (req, res) => {
   } catch (err) {
     console.error("[prepPath] get plan failed", err?.message || err);
     return res.status(500).json({ error: "Failed to load PrepPath plan" });
+  }
+});
+
+/** DPDP: permanently erase one PrepPath plan owned by the signed-in user. */
+router.delete("/plans/:id", async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const planId = String(req.params?.id || "").trim();
+    if (!planId) {
+      return res.status(400).json({ error: "Plan id is required", code: "INVALID_ID" });
+    }
+
+    const existing = await getPrepPathPlanForUser(userId, planId);
+    if (!existing) {
+      return res.status(404).json({
+        error: "Plan not found",
+        code: "NOT_FOUND",
+      });
+    }
+
+    const result = await deletePrepPathPlanForUser(userId, planId);
+    if (!result.deleted) {
+      return res.status(404).json({
+        error: "Plan not found",
+        code: "NOT_FOUND",
+      });
+    }
+
+    const plans = await listRecentPrepPathPlans(userId, PREP_PATH_HISTORY_LIMIT);
+    return res.json({
+      success: true,
+      deleted: true,
+      deletedCount: result.deletedCount,
+      planId: result.planId,
+      plans,
+    });
+  } catch (err) {
+    console.error("[prepPath] delete plan failed", err?.message || err);
+    return res.status(500).json({ error: "Failed to delete PrepPath plan" });
   }
 });
 

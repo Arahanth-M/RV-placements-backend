@@ -19,6 +19,8 @@ import {
   handleRazorpayWebhook,
   quoteForUser,
 } from "../services/billing/paymentService.js";
+import { FEATURE_CONSENT_IDS } from "../config/featureConsents.js";
+import { hasFeatureConsent } from "../services/featureConsentService.js";
 
 const router = express.Router();
 
@@ -201,6 +203,20 @@ router.post("/orders", authJWT, authorize(["student", "admin", "spc"]), async (r
     const userId = getUserId(req);
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
     if (await rejectActiveTestEmailPurchase(req, res)) return undefined;
+
+    const consented = await hasFeatureConsent(
+      req.user?._id,
+      FEATURE_CONSENT_IDS.BILLING_CHECKOUT
+    );
+    if (!consented) {
+      return res.status(403).json({
+        error:
+          "Consent is required to process checkout and store billing records. Accept the payment consent and try again.",
+        code: "FEATURE_CONSENT_REQUIRED",
+        feature: FEATURE_CONSENT_IDS.BILLING_CHECKOUT,
+      });
+    }
+
     const result = await createBillingOrder({
       userId,
       email: req.user?.email,

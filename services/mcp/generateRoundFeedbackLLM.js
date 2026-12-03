@@ -2,6 +2,10 @@ import { callLLM } from "../llmClient.js";
 import { parseJSONResponse } from "../../utils/parseJSONResponse.js";
 import { logInterviewDsaLlmDebug } from "../interviewDebugLog.js";
 import { LLM_TIERS, resolvePaidModel } from "../../config/llmModels.js";
+import {
+  buildTranscriptForPrompt,
+  compactCompanyContextForPrompt,
+} from "../../utils/interviewLlmPromptBudget.js";
 
 const TOOL_ROUND_FEEDBACK_MODEL =
   process.env.GROQ_TOOL_MODEL || resolvePaidModel();
@@ -27,12 +31,20 @@ const normalizeStringArray = (value, max = 4) => {
 
 const buildRoundTranscript = (round) => {
   const questions = Array.isArray(round?.questions) ? round.questions : [];
-  return questions.map((q, idx) => ({
-    index: idx + 1,
-    prompt: toSafeString(q?.question).slice(0, 1200),
-    answerPreview: toSafeString(q?.answer).slice(0, 2000),
-    score: Number.isFinite(Number(q?.score)) ? Number(q.score) : null,
-    feedbackPreview: toSafeString(q?.feedback).slice(0, 800),
+  return buildTranscriptForPrompt(
+    questions.map((q, idx) => ({
+      index: idx + 1,
+      question: q?.question,
+      answer: q?.answer,
+      score: q?.score,
+      feedback: q?.feedback,
+    }))
+  ).map((row) => ({
+    index: row.index,
+    prompt: row.question,
+    answerPreview: row.answer,
+    score: row.score,
+    feedbackPreview: row.feedback,
   }));
 };
 
@@ -74,11 +86,11 @@ Average score (when scores exist): ${avgScore}/10
 
 Company context (optional, for tone only — do not invent offers or guarantees):
 ${JSON.stringify({
-  name: companyContext?.name || companyContext?.companyName,
-  mustDoTopics: (companyContext?.mustDoTopics || []).slice(0, 12),
+  ...compactCompanyContextForPrompt(companyContext),
+  mustDoTopics: (companyContext?.mustDoTopics || []).slice(0, 8),
 })}
 
-Per-question transcript (JSON):
+Per-question transcript (JSON, truncated for prompt budget):
 ${JSON.stringify(transcript)}
 
 Produce round-level feedback for THIS round only.

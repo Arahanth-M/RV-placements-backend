@@ -52,6 +52,14 @@ import {
 import { dedupeTestCases } from "../utils/dedupeTestCases.js";
 import InterviewQuestion from "../models/InterviewQuestion.js";
 import { normalizeExecutionLanguage } from "../services/codeExecution/executeCode.js";
+import {
+  capTextForLlmPath,
+  compactCompanyContextForPrompt,
+  formatCandidateProfileForPrompt,
+  mergeCandidateProfile,
+  PROMPT_BUDGET,
+  trimForPrompt,
+} from "../utils/interviewLlmPromptBudget.js";
 
 await connectDB(config.MONGO_URI);
 await connectRedis().catch(() => {});
@@ -183,6 +191,16 @@ async function processEvaluateAnswerJob(sessionId, answer, options = {}) {
 
   let llmReasoning = "";
   if (!suppressInterviewLlm && !isLlmGeneratedQuestion) {
+    // Prompt-only trims — full trimmedAnswer is still persisted to the session below.
+    const isCodeAnswer =
+      roundTypeImpliesCodeExecutionInterview(currentRound.type) ||
+      toSafeString(questionSlot?.evaluationStrategy).toLowerCase() === "code_execution";
+    const promptAnswer = trimForPrompt(
+      capTextForLlmPath(trimmedAnswer, { isCode: isCodeAnswer }),
+      PROMPT_BUDGET.answer
+    );
+    const promptQuestion = trimForPrompt(currentQuestion, PROMPT_BUDGET.question);
+    const promptCompany = compactCompanyContextForPrompt(companyContext);
     const reasoningMessages = [
       {
         role: "system",
@@ -190,11 +208,11 @@ async function processEvaluateAnswerJob(sessionId, answer, options = {}) {
       },
       {
         role: "user",
-        content: `Question: ${currentQuestion}
-Candidate answer: ${trimmedAnswer}
+        content: `Question: ${promptQuestion}
+Candidate answer: ${promptAnswer}
 Round type: ${currentRound.type}
 Difficulty: ${currentRound.difficulty}
-Company context: ${JSON.stringify(companyContext)}
+Company context: ${JSON.stringify(promptCompany)}
 
 Give brief reasoning on answer quality, technical correctness, clarity, and gaps.`,
       },
@@ -502,6 +520,16 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
   }
   console.log("Orchestrator Decision:", decision);
 
+  // Rolling profile for later LLM prompts (full Q/A still stored on the question slot).
+  session.candidateProfile = mergeCandidateProfile(session.candidateProfile, {
+    roundType: currentRound.type,
+    roundAbout: currentRound.about,
+    score: evaluation.score,
+    evaluationTrace: evaluation.evaluationTrace,
+    feedback: evaluation.feedback,
+  });
+  session.markModified("candidateProfile");
+
   /** When set, next question was validated before persisting the current answer (fail-closed DSA). */
   let pendingNextQuestion = null;
 
@@ -510,24 +538,6 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
     session.state = INTERVIEW_STATES.ROUND_ACTIVE;
     await session.save();
     console.log("State → ROUND_ACTIVE");
-
-    const roundHistoryForGen = [
-      ...(Array.isArray(currentRound.questions)
-        ? currentRound.questions.slice(0, currentQuestionIndex)
-        : []
-      ).map((item) => ({
-        question: item?.question || "",
-        answer: item?.answer || "",
-        feedback: item?.feedback || "",
-        score: item?.score,
-      })),
-      {
-        question: currentQuestion,
-        answer: trimmedAnswer,
-        feedback: evaluation.feedback,
-        score: evaluation.score,
-      },
-    ];
 
     const recentScores = (Array.isArray(currentRound.questions) ? currentRound.questions : [])
       .slice(0, currentQuestionIndex)
@@ -538,6 +548,14 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
 
     const sessionExclusions = collectSessionQuestionExclusions(session);
 
+    // Prompt-only caps — full answer remains on the question slot below.
+    const promptPreviousAnswer = trimForPrompt(
+      capTextForLlmPath(trimmedAnswer, {
+        isCode: roundTypeImpliesCodeExecutionInterview(currentRound.type),
+      }),
+      PROMPT_BUDGET.answer
+    );
+
     const gen = await generateQuestion({
       userId: String(session.userId || ""),
       companyContext,
@@ -546,9 +564,9 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
       roundFocus: String(currentRound.focus || "").trim(),
       difficulty: currentRound.difficulty,
       roundQuestionCount: currentRound.questionCount,
-      previousQuestion: currentQuestion,
-      previousAnswer: trimmedAnswer,
-      previousFeedback: evaluation.feedback,
+      previousQuestion: trimForPrompt(currentQuestion, PROMPT_BUDGET.question),
+      previousAnswer: promptPreviousAnswer,
+      previousFeedback: trimForPrompt(evaluation.feedback, PROMPT_BUDGET.feedback),
       previousScore: evaluation.score,
       previousEvaluation: {
         confidence: evaluation?.evaluationTrace?.confidence,
@@ -556,7 +574,9 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
         missingRubricPoints: evaluation?.evaluationTrace?.missingRubricPoints || [],
         recentScores,
       },
-      roundHistory: roundHistoryForGen,
+      // Prefer rolling profile over replaying full Q/A history into the prompt.
+      roundHistory: [],
+      candidateProfile: formatCandidateProfileForPrompt(session.candidateProfile),
       placementVisitType: session.placementVisitType,
       placementCluster: session.placementCluster,
       placementYear: session.placementYear,
@@ -814,6 +834,7 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
     session.markModified("roundStatus");
     session.markModified("state");
     session.markModified("currentRoundIndex");
+    session.markModified("candidateProfile");
     await session.save();
 
     console.info("[interviewWorker] saved next question", {
@@ -851,6 +872,7 @@ Give brief reasoning on answer quality, technical correctness, clarity, and gaps
   session.markModified("roundStatus");
   session.markModified("state");
   session.markModified("currentRoundIndex");
+  session.markModified("candidateProfile");
   await session.save();
 
   logInterviewDsaLlmDebug("submit_answer_round_complete_generate_feedback", {

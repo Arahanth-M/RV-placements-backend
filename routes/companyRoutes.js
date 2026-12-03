@@ -30,6 +30,7 @@ import { attachTrendingFlagsToCompanyList, attachAdminCompanyCardViews, stripCom
 import { attachCardContentUpdatedAt } from "../services/companyCardContentUpdated.js";
 import { attachPlatformPrepCoverageToCompanyList } from "../services/companyPlatformPrepCoverage.js";
 import { listPlatformPrepCatalog } from "../services/platformPrepCatalogService.js";
+import { listPlatformListedCompaniesForGeneral } from "../services/createPlatformCompanyService.js";
 import {
   getCompanyPlatformDetailById,
   isPlatformCompanyScope,
@@ -288,6 +289,22 @@ companyRouter.get("/platform-prep-catalog", authJWT, requirePlatformAdmin, async
     return res.json(list);
   } catch (e) {
     console.error("❌ Error fetching platform prep catalog:", e?.message);
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+/**
+ * /general Student Corner: companies created by platform admin (platformListed)
+ * that have no campus visit — merge client-side with GET /api/companies.
+ * Must stay above `GET /:id`.
+ */
+companyRouter.get("/platform-listed", optionalAuthJWT, async (req, res) => {
+  try {
+    const listed = await listPlatformListedCompaniesForGeneral();
+    const withCoverage = await attachPlatformPrepCoverageToCompanyList(listed);
+    return res.json(withCoverage);
+  } catch (e) {
+    console.error("❌ Error fetching platform-listed companies:", e?.message);
     return res.status(500).json({ error: "Server error" });
   }
 });

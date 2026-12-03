@@ -189,6 +189,29 @@ export function parseGeneralCompanyCategoryParam(raw) {
 }
 
 /**
+ * Canonical `business_model` strings that classify into each /general category.
+ * Used when a platform admin picks a category from the dropdown (insert-only create).
+ * @param {unknown} categoryId
+ * @returns {string|null}
+ */
+export function businessModelForGeneralCategory(categoryId) {
+  const id = parseGeneralCompanyCategoryParam(categoryId);
+  if (!id) return null;
+  const byId = {
+    [GENERAL_COMPANY_CATEGORY_FINTECH]: "Fintech",
+    [GENERAL_COMPANY_CATEGORY_ECOMMERCE]: "E-commerce",
+    [GENERAL_COMPANY_CATEGORY_AIML_CYBER]: "AI/ML and Cyber Security",
+    [GENERAL_COMPANY_CATEGORY_SEMICONDUCTORS]: "Semiconductors",
+    [GENERAL_COMPANY_CATEGORY_ENTERPRISE]: "Enterprise Software",
+    [GENERAL_COMPANY_CATEGORY_PRODUCT]: "Product based",
+    [GENERAL_COMPANY_CATEGORY_SERVICE]: "Service based",
+    [GENERAL_COMPANY_CATEGORY_STARTUP]: "Startup",
+    [GENERAL_COMPANY_CATEGORY_OTHERS]: "Miscellaneous",
+  };
+  return byId[id] || null;
+}
+
+/**
  * @param {Array<{ business_model?: unknown }>} companies
  * @returns {Record<string, typeof companies>}
  */

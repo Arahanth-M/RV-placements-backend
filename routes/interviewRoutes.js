@@ -13,6 +13,7 @@ import {
   startBehavioralCoachPractice,
   evaluateBehavioralCoachPractice,
   getBehavioralCoachAnalytics,
+  deleteBehavioralCoachAttemptForUser,
 } from "../services/behavioralCoachService.js";
 import {
   createPeerSession,
@@ -60,6 +61,7 @@ import {
   getUserSessionDetail,
   getUserInterviewAnalytics,
   deleteUserPlatformInterviewAnalytics,
+  deleteUserInterviewSessionForUser,
   updateSession,
   abandonInProgressSession,
   resumeAbandonedSession,
@@ -900,6 +902,19 @@ router.post("/start-interview", validateRequest(interviewStartSchema), async (re
         : customRounds;
 
     if (contentScope === "platform") {
+      const consented = await hasFeatureConsent(
+        req.user?._id,
+        FEATURE_CONSENT_IDS.AI_INTERVIEW
+      );
+      if (!consented) {
+        return res.status(403).json({
+          error:
+            "Consent is required to store and evaluate AI mock interview answers. Accept the AI interview consent and try again.",
+          code: "FEATURE_CONSENT_REQUIRED",
+          feature: FEATURE_CONSENT_IDS.AI_INTERVIEW,
+        });
+      }
+
       const access = await evaluateMockAccess({
         userId,
         companyId: String(companyId),
@@ -1271,6 +1286,46 @@ router.delete("/analytics", async (req, res) => {
   } catch (error) {
     console.error("❌ Error deleting interview analytics:", error.message);
     return res.status(500).json({ error: "Failed to delete interview analytics" });
+  }
+});
+
+/** DPDP: permanently erase one interview session owned by the signed-in user. */
+router.delete("/session/:sessionId", async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const sessionId = String(req.params?.sessionId || "").trim();
+    if (!sessionId) {
+      return res.status(400).json({ error: "sessionId is required", code: "INVALID_ID" });
+    }
+
+    const existing = await getSessionLean(sessionId);
+    if (!existing || String(existing.userId || "") !== String(userId)) {
+      return res.status(404).json({ error: "Session not found", code: "NOT_FOUND" });
+    }
+
+    const result = await deleteUserInterviewSessionForUser(userId, sessionId);
+    if (!result.deleted) {
+      return res.status(404).json({ error: "Session not found", code: "NOT_FOUND" });
+    }
+
+    await Promise.all([
+      invalidateInterviewAnalytics(userId),
+      invalidateInterviewSummaries(userId),
+      invalidateInterviewDetail(sessionId),
+    ]);
+
+    return res.json({
+      success: true,
+      deleted: true,
+      deletedCount: result.deletedCount,
+      sessionId: result.sessionId,
+    });
+  } catch (error) {
+    console.error("❌ Error deleting interview session:", error.message);
+    return res.status(500).json({ error: "Failed to delete interview session" });
   }
 });
 
@@ -2431,6 +2486,41 @@ router.get("/behavioral-coach/analytics", async (req, res) => {
     }
     console.error("[behavioral-coach] analytics failed:", error?.message || error);
     return res.status(500).json({ error: "Failed to load behavioral coach analytics" });
+  }
+});
+
+/** DPDP: permanently erase one behavioural coach attempt owned by the signed-in user. */
+router.delete("/behavioral-coach/attempts/:attemptId", async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const attemptId = String(req.params?.attemptId || "").trim();
+    if (!attemptId) {
+      return res.status(400).json({ error: "attemptId is required", code: "INVALID_ID" });
+    }
+
+    const result = await deleteBehavioralCoachAttemptForUser(userId, attemptId);
+    if (!result.deleted) {
+      return res.status(404).json({ error: "Attempt not found", code: "NOT_FOUND" });
+    }
+
+    const limitRaw = Number(req.query?.limit);
+    const data = await getBehavioralCoachAnalytics({
+      userId,
+      limit: Number.isFinite(limitRaw) ? limitRaw : undefined,
+    });
+    return res.json({
+      success: true,
+      deleted: true,
+      deletedCount: result.deletedCount,
+      attemptId: result.attemptId,
+      ...data,
+    });
+  } catch (error) {
+    console.error("[behavioral-coach] delete attempt failed:", error?.message || error);
+    return res.status(500).json({ error: "Failed to delete behavioural coach attempt" });
   }
 });
 

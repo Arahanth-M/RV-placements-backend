@@ -1123,4 +1123,23 @@ export async function getBehavioralCoachAnalytics(input = {}) {
   };
 }
 
+/**
+ * DPDP: permanently delete one behavioural coach attempt owned by the user.
+ * Does not modify any other documents.
+ */
+export async function deleteBehavioralCoachAttemptForUser(userId, attemptId) {
+  const uid = toSafeString(userId);
+  const id = toSafeString(attemptId);
+  if (!uid || !id) {
+    return { deleted: false, deletedCount: 0, attemptId: null };
+  }
+  const result = await BehavioralCoachAttempt.deleteOne({ _id: id, userId: uid });
+  const deletedCount = Number(result?.deletedCount) || 0;
+  return {
+    deleted: deletedCount > 0,
+    deletedCount,
+    attemptId: id,
+  };
+}
+
 export const BEHAVIORAL_COACH_STAR_KEYS = STAR_KEYS;
