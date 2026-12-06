@@ -26,6 +26,7 @@ import { createCollegeOnboardingRequest } from "../services/collegeOnboardingSer
 import { getCollegeFeaturesForUser } from "../services/collegeFeatureConfigService.js";
 import { isProductionLoginAllowed } from "../utils/productionLoginLock.js";
 import { loadTestEmailAccess } from "../services/billing/accessService.js";
+import { resolveCampusAccess } from "../services/campusAccessService.js";
 import {
   acceptPrivacyConsent,
   buildPrivacyConsentStatus,
@@ -411,6 +412,7 @@ router.post(
 
 router.post(
   "/college-enrollment-interest",
+  authJWT,
   validateRequest(collegeEnrollmentInterestSchema),
   async (req, res) => {
     try {
@@ -433,6 +435,7 @@ router.post(
 
 router.post(
   "/college-onboarding",
+  authJWT,
   validateRequest(collegeOnboardingRequestSchema),
   async (req, res) => {
     try {
@@ -520,10 +523,13 @@ router.get("/current_user", authJWT, async (req, res) => {
     console.error("current_user featureConsents:", error?.message || error);
   }
 
+  const campusAccess = await resolveCampusAccess(claims);
+
   res.json({
     ...claims,
     createdAt: createdAt || claims.createdAt,
     isNewUser: isNewUser || false,
+    campusAccess,
     spcCluster,
     testEmailAccess,
     privacyConsent,
@@ -592,6 +598,7 @@ router.post(
       const result = await completePendingPrivacyRegistration({
         token,
         privacyPolicyVersion: req.body.privacyPolicyVersion,
+        age18Confirmed: req.body.age18Confirmed === true,
       });
 
       if (!result.ok) {
@@ -606,7 +613,7 @@ router.post(
             result.reason === "version_mismatch"
               ? "Privacy policy version is out of date. Refresh and try again."
               : result.reason === "age_required"
-                ? "Please confirm you are 18+ on the sign-in screen and try again."
+                ? "Please confirm you are 18 or older to continue."
                 : "Your sign-in session expired. Please sign in again.",
           reason: result.reason,
         });
@@ -696,7 +703,8 @@ router.post(
 
       const result = await acceptPrivacyConsent(
         req.user._id,
-        req.body.privacyPolicyVersion
+        req.body.privacyPolicyVersion,
+        { age18Confirmed: req.body.age18Confirmed === true }
       );
 
       if (!result.ok) {
@@ -721,6 +729,7 @@ router.post(
       return res.json({
         success: true,
         privacyConsent: result.privacyConsent,
+        ageConfirmation: result.ageConfirmation,
       });
     } catch (err) {
       console.error("POST /api/auth/privacy-consent:", err?.message || err);

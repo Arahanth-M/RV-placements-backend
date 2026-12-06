@@ -51,6 +51,9 @@ describe("getCompanyPlatformDetailById", () => {
     expect(payload.onlineQuestions_intuition[0]).toBe("hash map");
     expect(payload.onlineQuestions_explanation[0]).toBe("Use a hash map.");
     expect(payload.onlineQuestions_kind).toEqual(["coding"]);
+    expect(payload.onlineQuestions_id).toHaveLength(1);
+    expect(payload.onlineQuestions_id[0]).toMatch(/^[a-f0-9]{24}$/);
+    expect(payload.interviewQuestions_id).toHaveLength(1);
     expect(payload.interviewQuestions_explanation[0]).toBe("HTTP API style");
     expect(payload.interviewQuestions).toEqual(["What is REST?"]);
     expect(payload.interviewQuestions_kind).toEqual(["non_coding"]);

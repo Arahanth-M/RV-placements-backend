@@ -88,6 +88,12 @@ import {
   ACCOUNT_DELETE_CHECKLIST,
   deleteGeneralUserAccount,
 } from "../services/accountDeletionService.js";
+import {
+  countOpenQuestionReports,
+  getQuestionReport,
+  listQuestionReports,
+  updateQuestionReportStatus,
+} from "../services/questionReportService.js";
 import { generateCompanyAboutText } from "../services/generateCompanyAboutService.js";
 import { createPlatformListedCompany } from "../services/createPlatformCompanyService.js";
 import {
@@ -164,6 +170,7 @@ router.get("/stats", async (_req, res) => {
       activeEntitlements,
       platformMockSessions,
       prepPathPlans,
+      openQuestionReports,
     ] = await Promise.all([
       User1.countDocuments(mongoMatchPlatformUsers("email")),
       Submission.countDocuments({ ...PLATFORM_SUBMISSION_QUERY, status: "pending" }),
@@ -175,6 +182,7 @@ router.get("/stats", async (_req, res) => {
       Entitlement.countDocuments({ expiresAt: { $gt: now } }),
       InterviewSession.countDocuments({ contentScope: "platform" }),
       PrepPathPlan.countDocuments({}),
+      countOpenQuestionReports(),
     ]);
 
     return res.json({
@@ -186,10 +194,53 @@ router.get("/stats", async (_req, res) => {
       activeEntitlements,
       platformMockSessions,
       prepPathPlans,
+      openQuestionReports,
     });
   } catch (error) {
     console.error("GET /api/admin/platform/stats:", error?.message || error);
     return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/question-reports", async (req, res) => {
+  try {
+    const { page, limit } = parseAdminPagination(req.query);
+    return res.json(
+      await listQuestionReports({ status: req.query?.status, page, limit })
+    );
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("GET question-reports:", error?.message || error);
+    return res.status(status).json({ error: error?.message || "Server error" });
+  }
+});
+
+router.get("/question-reports/:id", async (req, res) => {
+  try {
+    return res.json(await getQuestionReport(req.params.id));
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("GET question-reports/:id:", error?.message || error);
+    return res.status(status).json({ error: error?.message || "Server error" });
+  }
+});
+
+router.patch("/question-reports/:id", async (req, res) => {
+  try {
+    const result = await updateQuestionReportStatus(
+      req.params.id,
+      {
+        action: req.body?.action,
+        note: req.body?.note,
+        resolveSimilar: req.body?.resolveSimilar === true,
+      },
+      req.user
+    );
+    return res.json({ ...result, report: await getQuestionReport(req.params.id) });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("PATCH question-reports/:id:", error?.message || error);
+    return res.status(status).json({ error: error?.message || "Server error" });
   }
 });
 

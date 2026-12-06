@@ -30,6 +30,13 @@ import { attachTrendingFlagsToCompanyList, attachAdminCompanyCardViews, stripCom
 import { attachCardContentUpdatedAt } from "../services/companyCardContentUpdated.js";
 import { attachPlatformPrepCoverageToCompanyList } from "../services/companyPlatformPrepCoverage.js";
 import { listPlatformPrepCatalog } from "../services/platformPrepCatalogService.js";
+import {
+  attachMyQuestionReports,
+  createQuestionReport,
+  getReportQuota,
+  listMyQuestionReports,
+  undoMyQuestionReport,
+} from "../services/questionReportService.js";
 import { listPlatformListedCompaniesForGeneral } from "../services/createPlatformCompanyService.js";
 import {
   getCompanyPlatformDetailById,
@@ -309,6 +316,31 @@ companyRouter.get("/platform-listed", optionalAuthJWT, async (req, res) => {
   }
 });
 
+/** Student's own reported questions. Must stay above `GET /:id`. */
+companyRouter.get("/question-reports/mine", authJWT, async (req, res) => {
+  try {
+    const [reports, quota] = await Promise.all([
+      listMyQuestionReports(req.user?.email),
+      getReportQuota(req.user?.email),
+    ]);
+    return res.json({ reports, quota });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("❌ Error listing my question reports:", error);
+    return res.status(status).json({ error: error?.message || "Could not load your reports" });
+  }
+});
+
+companyRouter.delete("/question-reports/:reportId", authJWT, async (req, res) => {
+  try {
+    return res.json(await undoMyQuestionReport(req.params.reportId, req.user?.email));
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("❌ Error undoing question report:", error);
+    return res.status(status).json({ error: error?.message || "Could not undo this report" });
+  }
+});
+
 /** Temporary /general/data-entry editor. GET does not create documents. */
 companyRouter.get("/platform-content/:id", authJWT, requirePlatformAdmin, async (req, res) => {
   try {
@@ -488,12 +520,11 @@ companyRouter.get("/:id", authJWT, async (req, res) => {
           { $set: { lastLoginAt: new Date(), lastActiveAt: new Date() } }
         ).catch(() => {});
       }
-      return res.json(
-        await companyDetailForViewer(
-          { ...platformPayload, isTeaser: access?.isTeaser === true },
-          req
-        )
+      const platformDetail = await companyDetailForViewer(
+        { ...platformPayload, isTeaser: access?.isTeaser === true },
+        req
       );
+      return res.json(await attachMyQuestionReports(platformDetail, req.user?.email));
     }
 
     const AuthUserModel = getAuthUserModel(req);
@@ -782,6 +813,40 @@ companyRouter.post("/:id/interview-experiences/like", authJWT, async (req, res) 
       console.error("❌ Error liking interview experience:", error);
     }
     return res.status(status).json({ error: error?.message || "Error updating like" });
+  }
+});
+
+/** /general students flag an OA or interview question that looks wrong or confusing. */
+companyRouter.post("/:id/question-reports", authJWT, async (req, res) => {
+  try {
+    const result = await createQuestionReport({
+      companyId: req.params.id,
+      field: req.body?.field,
+      questionId: req.body?.questionId,
+      reason: req.body?.reason,
+      user: req.user,
+    });
+    const isOther = req.body?.reason === "other";
+    return res.status(result.alreadyReported ? 200 : 201).json({
+      alreadyReported: result.alreadyReported === true,
+      reportId: result.reportId || null,
+      status: result.status || "open",
+      message: result.alreadyReported
+        ? "You already reported this question. We will review it soon."
+        : isOther
+          ? "Thanks for letting us know. Our team will get in touch with you."
+          : "Thanks for letting us know. The team will review this question.",
+    });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("❌ Error saving question report:", error);
+    }
+    return res.status(status).json({
+      error: error?.message || "Could not send report",
+      ...(error?.code ? { code: error.code } : {}),
+      ...(error?.details ? { quota: error.details } : {}),
+    });
   }
 });
 

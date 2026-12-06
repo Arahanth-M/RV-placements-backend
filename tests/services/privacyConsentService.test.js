@@ -50,4 +50,36 @@ describe("privacyConsentService", () => {
     expect(result.reason).toBe("version_mismatch");
     expect(result.privacyConsent.needsConsent).toBe(true);
   });
+
+  it("stores 18+ confirmation on the same user record as the privacy consent", async () => {
+    const user = await User1.create({
+      email: "privacy-student3@example.com",
+      username: "privacy-student3",
+      googleId: "g-privacy-3",
+    });
+
+    const result = await acceptPrivacyConsent(user._id, PRIVACY_POLICY_VERSION, {
+      age18Confirmed: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.ageConfirmation.needsAgeConfirmation).toBe(false);
+
+    const stored = await User1.findById(user._id)
+      .select("age18PlusConfirmed age18PlusConfirmedAt privacyConsentAcceptedAt")
+      .lean();
+    expect(stored.age18PlusConfirmed).toBe(true);
+    expect(stored.age18PlusConfirmedAt).toBeTruthy();
+    expect(stored.privacyConsentAcceptedAt).toBeTruthy();
+  });
+
+  it("does not set 18+ when it was not affirmed", async () => {
+    const user = await User1.create({
+      email: "privacy-student4@example.com",
+      username: "privacy-student4",
+      googleId: "g-privacy-4",
+    });
+    const result = await acceptPrivacyConsent(user._id, PRIVACY_POLICY_VERSION);
+    expect(result.ok).toBe(true);
+    expect(result.ageConfirmation.needsAgeConfirmation).toBe(true);
+  });
 });

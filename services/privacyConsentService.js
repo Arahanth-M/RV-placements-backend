@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import User1 from "../models/User1.js";
 import { PRIVACY_POLICY_VERSION } from "../config/privacyPolicy.js";
+import { buildAgeConfirmationStatus } from "./ageConfirmationService.js";
 
 function toObjectId(id) {
   if (id == null) return null;
@@ -55,7 +56,11 @@ export async function getPrivacyConsentStatus(userId) {
  * @param {string|import("mongoose").Types.ObjectId} userId
  * @param {string} privacyPolicyVersion
  */
-export async function acceptPrivacyConsent(userId, privacyPolicyVersion) {
+export async function acceptPrivacyConsent(
+  userId,
+  privacyPolicyVersion,
+  { age18Confirmed = false } = {}
+) {
   const uid = toObjectId(userId);
   const version = String(privacyPolicyVersion || "").trim();
 
@@ -80,17 +85,22 @@ export async function acceptPrivacyConsent(userId, privacyPolicyVersion) {
   }
 
   const now = new Date();
+  const set = {
+    privacyConsentAcceptedAt: now,
+    privacyPolicyVersion: version,
+  };
+  if (age18Confirmed === true) {
+    // Stored on the same user record as the privacy consent.
+    set.age18PlusConfirmed = true;
+    set.age18PlusConfirmedAt = now;
+  }
   const doc = await User1.findByIdAndUpdate(
     uid,
-    {
-      $set: {
-        privacyConsentAcceptedAt: now,
-        privacyPolicyVersion: version,
-      },
-    },
+    { $set: set },
     {
       new: true,
-      select: "privacyConsentAcceptedAt privacyPolicyVersion",
+      select:
+        "privacyConsentAcceptedAt privacyPolicyVersion age18PlusConfirmed age18PlusConfirmedAt",
     }
   ).lean();
 
@@ -105,5 +115,6 @@ export async function acceptPrivacyConsent(userId, privacyPolicyVersion) {
   return {
     ok: true,
     privacyConsent: buildPrivacyConsentStatus(doc),
+    ageConfirmation: buildAgeConfirmationStatus(doc),
   };
 }

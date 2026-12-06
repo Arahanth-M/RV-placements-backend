@@ -82,6 +82,7 @@ export function verifyPendingPrivacyRegistration(token) {
 export async function completePendingPrivacyRegistration({
   token,
   privacyPolicyVersion,
+  age18Confirmed = false,
 }) {
   const pending = verifyPendingPrivacyRegistration(token);
   if (!pending) {
@@ -93,7 +94,8 @@ export async function completePendingPrivacyRegistration({
     return { ok: false, reason: "version_mismatch" };
   }
 
-  if (!pending.age18Confirmed) {
+  // 18+ is affirmed on the consent screen itself (or carried from an earlier OAuth flag).
+  if (!(age18Confirmed === true || pending.age18Confirmed)) {
     return { ok: false, reason: "age_required" };
   }
 

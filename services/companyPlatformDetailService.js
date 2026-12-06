@@ -27,6 +27,7 @@ function mapQuestionArrays(items) {
   const explanations = [];
   const prepRoleKeys = [];
   const kinds = [];
+  const ids = [];
 
   for (const item of approvedItems(items)) {
     const question = text(item?.question);
@@ -44,6 +45,7 @@ function mapQuestionArrays(items) {
     explanations.push(answer);
     prepRoleKeys.push(text(item?.prepRoleKey));
     kinds.push(text(item?.kind) || "non_coding");
+    ids.push(item?._id ? String(item._id) : "");
   }
 
   return {
@@ -54,6 +56,7 @@ function mapQuestionArrays(items) {
     explanations,
     prepRoleKeys,
     kinds,
+    ids,
   };
 }
 
@@ -189,7 +192,9 @@ export async function getCompanyPlatformDetailById(companyId) {
       ...mcqQuestions.map((item) => item.prepRoleKey),
     ],
     onlineQuestions_kind: oa.kinds,
+    onlineQuestions_id: oa.ids,
     interviewQuestions_kind: iq.kinds,
+    interviewQuestions_id: iq.ids,
     prepRoles: uniquePrepRoles(platform?.prepRoles),
     researchLinksSummaries: mapResearchLinksSummariesForClient(platform),
     interviewProcess,
@@ -221,6 +226,7 @@ const PAID_PLATFORM_DETAIL_KEYS = [
   "onlineQuestions_explanation",
   "onlineQuestions_prepRoleKey",
   "onlineQuestions_kind",
+  "onlineQuestions_id",
   "interviewQuestions",
   "interviewQuestions_solution",
   "interviewQuestions_solutions",
@@ -228,6 +234,7 @@ const PAID_PLATFORM_DETAIL_KEYS = [
   "interviewQuestions_explanation",
   "interviewQuestions_prepRoleKey",
   "interviewQuestions_kind",
+  "interviewQuestions_id",
 
   "interviewProcess",
   "internshipExperience",
