@@ -121,15 +121,17 @@ export function verifyBlockedLoginIntentToken(token) {
 
 /**
  * Insert a blocked-login row. Never writes users1 or DAU.
- * Allowed college emails are ignored (returns "").
- * @param {{ email?: unknown, googleId?: unknown, displayName?: unknown, flow?: unknown, reason?: unknown }} input
+ * Allowed college emails are ignored (returns "") unless `force` is true
+ * (used for /general domain-allowlist blocks that may still hit college emails).
+ * @param {{ email?: unknown, googleId?: unknown, displayName?: unknown, flow?: unknown, reason?: unknown, force?: boolean }} input
  * @returns {Promise<string>} attempt id or ""
  */
 export async function recordBlockedLoginAttempt(input = {}) {
   const email = String(input.email || "")
     .trim()
     .toLowerCase();
-  if (!email || isAllowedCollegeEmail(email)) return "";
+  if (!email) return "";
+  if (!input.force && isAllowedCollegeEmail(email)) return "";
 
   const doc = await BlockedLoginAttempt.create({
     email,

@@ -85,6 +85,15 @@ import {
   setTestEmail,
 } from "../services/testEmailService.js";
 import {
+  addGeneralLoginDomain,
+  approveGeneralWhitelistRequest,
+  dismissGeneralWhitelistRequest,
+  listGeneralLoginDomains,
+  listGeneralWhitelistRequests,
+  removeGeneralAllowedEmail,
+  removeGeneralLoginDomain,
+} from "../services/generalLoginDomainService.js";
+import {
   ACCOUNT_DELETE_CHECKLIST,
   deleteGeneralUserAccount,
 } from "../services/accountDeletionService.js";
@@ -1167,6 +1176,126 @@ router.get("/test-emails", async (_req, res) => {
   } catch (error) {
     console.error("[platform-admin] list test emails:", error?.message || error);
     return res.status(500).json({ error: "Failed to load test emails" });
+  }
+});
+
+router.get("/login-domains", async (_req, res) => {
+  try {
+    const settings = await listGeneralLoginDomains();
+    return res.json({ success: true, ...settings });
+  } catch (error) {
+    console.error("[platform-admin] list login domains:", error?.message || error);
+    return res.status(500).json({ error: "Failed to load login domains" });
+  }
+});
+
+router.post("/login-domains", async (req, res) => {
+  try {
+    const result = await addGeneralLoginDomain({
+      domain: req.body?.domain,
+      updatedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("[platform-admin] add login domain:", error?.message || error);
+    }
+    return res.status(status).json({ error: error?.message || "Failed to add login domain" });
+  }
+});
+
+router.delete("/login-domains", async (req, res) => {
+  try {
+    const result = await removeGeneralLoginDomain({
+      domain: req.body?.domain || req.query?.domain,
+      updatedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("[platform-admin] remove login domain:", error?.message || error);
+    }
+    return res
+      .status(status)
+      .json({ error: error?.message || "Failed to remove login domain" });
+  }
+});
+
+router.get("/login-domains/whitelist-requests", async (req, res) => {
+  try {
+    const summary = await listGeneralWhitelistRequests({ status: req.query?.status });
+    return res.json({ success: true, ...summary });
+  } catch (error) {
+    console.error(
+      "[platform-admin] list whitelist requests:",
+      error?.message || error
+    );
+    return res.status(500).json({ error: "Failed to load whitelist requests" });
+  }
+});
+
+router.post("/login-domains/whitelist-requests/:id/approve", async (req, res) => {
+  try {
+    const result = await approveGeneralWhitelistRequest({
+      requestId: req.params.id,
+      approvedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error(
+        "[platform-admin] approve whitelist request:",
+        error?.message || error
+      );
+    }
+    return res
+      .status(status)
+      .json({ error: error?.message || "Failed to approve whitelist request" });
+  }
+});
+
+router.post("/login-domains/whitelist-requests/:id/dismiss", async (req, res) => {
+  try {
+    const result = await dismissGeneralWhitelistRequest({
+      requestId: req.params.id,
+      dismissedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error(
+        "[platform-admin] dismiss whitelist request:",
+        error?.message || error
+      );
+    }
+    return res
+      .status(status)
+      .json({ error: error?.message || "Failed to dismiss whitelist request" });
+  }
+});
+
+router.delete("/login-domains/allowed-emails", async (req, res) => {
+  try {
+    const result = await removeGeneralAllowedEmail({
+      email: req.body?.email || req.query?.email,
+      updatedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error(
+        "[platform-admin] remove allowed email:",
+        error?.message || error
+      );
+    }
+    return res
+      .status(status)
+      .json({ error: error?.message || "Failed to remove allowed email" });
   }
 });
 

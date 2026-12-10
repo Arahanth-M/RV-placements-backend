@@ -5,7 +5,10 @@ import { getCompanyFocusTags } from "../utils/companyFocusTags.js";
 import { preserveStoredSourceForDisplay } from "../utils/prepareSourceCodeForDisplay.js";
 import { mapResearchSourcesForClient } from "../utils/researchSources.js";
 import { mapResearchLinksSummariesForClient } from "../utils/researchLinksSummaries.js";
-import { platformPrepCoverageFromDoc } from "../utils/platformPrepCoverage.js";
+import {
+  platformPrepCoverageByRoleFromDoc,
+  platformPrepCoverageFromDoc,
+} from "../utils/platformPrepCoverage.js";
 import { uniquePrepRoles } from "../utils/prepRole.js";
 import { normalizeEnhanceCompletionDoc } from "./platformEnhanceCompletionService.js";
 
@@ -205,6 +208,7 @@ export async function getCompanyPlatformDetailById(companyId) {
     mcqQuestions,
     researchSources: mapResearchSourcesForClient(platform),
     platformPrepCoverage: platformPrepCoverageFromDoc(platform),
+    platformPrepCoverageByRole: platformPrepCoverageByRoleFromDoc(platform),
     platformEnhanceCompletion: normalizeEnhanceCompletionDoc(platform?.enhanceCompletion),
     platformContentUpdatedAt: platform?.updatedAt || platform?.createdAt || null,
     placementYearsAvailable: [],

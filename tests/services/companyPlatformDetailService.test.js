@@ -60,6 +60,16 @@ describe("getCompanyPlatformDetailById", () => {
     expect(payload.interviewProcess[0].content).toBe("Two rounds, then HR.");
     expect(payload.Must_Do_Topics).toContain("Arrays");
     expect(payload.prev_coding_ques).toEqual([]);
+    expect(payload.platformPrepCoverage).toEqual({
+      oa: 1,
+      interview: 1,
+      experiences: 1,
+    });
+    expect(payload.platformPrepCoverageByRole).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "", oa: 1, interview: 1, experiences: 1 }),
+      ])
+    );
   });
 
   it("maps codingQuestions without throwing on solution helpers", async () => {

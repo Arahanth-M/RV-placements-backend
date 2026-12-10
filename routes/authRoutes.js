@@ -22,6 +22,11 @@ import {
   submitBlockedLoginInterest,
   submitCollegeEnrollmentInterest,
 } from "../services/blockedLoginAttempts.js";
+import { signGeneralWhitelistIntent } from "../utils/generalWhitelistIntent.js";
+import {
+  GENERAL_WHITELIST_STORAGE_CONSENT_LABEL,
+  submitGeneralWhitelistRequest,
+} from "../services/generalLoginDomainService.js";
 import { createCollegeOnboardingRequest } from "../services/collegeOnboardingService.js";
 import { getCollegeFeaturesForUser } from "../services/collegeFeatureConfigService.js";
 import { isProductionLoginAllowed } from "../utils/productionLoginLock.js";
@@ -270,6 +275,19 @@ router.get(
             "login=failed&reason=login_limit"
           );
         }
+        if (info && info.reason === "general_domain") {
+          let query = "login=failed&reason=general_domain";
+          try {
+            const intent = signGeneralWhitelistIntent(info.whitelistProfile || {});
+            query += `&whitelist_intent=${encodeURIComponent(intent)}`;
+          } catch (signErr) {
+            console.warn(
+              "[general-whitelist] intent token skipped",
+              signErr?.message || signErr
+            );
+          }
+          return redirectToAuthCallback(req, res, query);
+        }
         if (info && info.reason === "domain") {
           let query = "login=failed&reason=domain";
           const attemptId = info.attemptId ? String(info.attemptId).trim() : "";
@@ -409,6 +427,37 @@ router.post(
     }
   }
 );
+
+/** General-dashboard domain reject → optional whitelist request (consent required). */
+router.post("/general-whitelist-request", async (req, res) => {
+  try {
+    const result = await submitGeneralWhitelistRequest({
+      token: req.body?.token,
+      storageConsent: req.body?.storageConsent,
+    });
+    return res.json({
+      success: true,
+      consentLabel: GENERAL_WHITELIST_STORAGE_CONSENT_LABEL,
+      ...result,
+    });
+  } catch (err) {
+    const code = err?.code;
+    const status = Number(err?.status) || 500;
+    if (code === "INVALID_TOKEN") {
+      return res
+        .status(401)
+        .json({ error: "This request link has expired. Please try signing in again." });
+    }
+    if (code === "CONSENT_REQUIRED") {
+      return res.status(400).json({ error: err.message });
+    }
+    if (status < 500) {
+      return res.status(status).json({ error: err.message || "Could not submit request" });
+    }
+    console.error("POST /api/auth/general-whitelist-request:", err?.message || err);
+    return res.status(500).json({ error: "Failed to submit whitelist request" });
+  }
+});
 
 router.post(
   "/college-enrollment-interest",

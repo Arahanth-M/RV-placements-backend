@@ -14,6 +14,8 @@ import {
 } from "../utils/emailSignupGuards.js";
 import { recordDauActivitySafe } from "./dau/recordDauActivity.js";
 import { recordBlockedLoginAttempt } from "./blockedLoginAttempts.js";
+import { assertGeneralLoginDomainAllowed } from "./generalLoginDomainService.js";
+import { isGeneralDashboardOAuthFlow } from "../utils/generalLoginDomains.js";
 import {
   LOGIN_QUOTA_EXCEEDED_REASON,
   loginQuota,
@@ -95,7 +97,7 @@ passport.use(
         // Campus admin stays college-email gated. Platform owners may use any Google account
         // on the owner allowlist. Student campus login is not domain-gated: an email whose
         // college has no campus shell still signs in, and the client sends them to /general.
-        // /general student Google login has no domain gate.
+        // /general student Google login may use an optional platform-admin domain allowlist.
         if (
           isAdminLogin &&
           !isPlatformAdminLogin &&
@@ -141,6 +143,27 @@ passport.use(
             );
           }
           return done(null, false, { reason: "domain", attemptId });
+        }
+
+        // /general Google login: optional platform-admin domain allowlist.
+        // Empty list ⇒ no restriction. Existing users1 accounts are not exempt.
+        // DPDP: do NOT write blocked profiles here — only after user consent + request.
+        // Campus / SPC / admin / platform_admin flows are not gated here.
+        if (isGeneralDashboardOAuthFlow(flow)) {
+          const domainGate = await assertGeneralLoginDomainAllowed(
+            normalizedEmail,
+            profile.id
+          );
+          if (!domainGate.allowed) {
+            return done(null, false, {
+              reason: "general_domain",
+              whitelistProfile: {
+                email: normalizedEmail,
+                googleId: profile.id,
+                displayName,
+              },
+            });
+          }
         }
 
         // Rolling 24h login cap — paid users only (free + platform owners exempt).
