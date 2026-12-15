@@ -77,7 +77,19 @@ async function getGeneralLoginSettings() {
 }
 
 /**
- * Cached allowlist. Empty array ⇒ no domain restriction.
+ * Restriction is off only when both domain and individual-email lists are empty.
+ * @param {string[]} domains
+ * @param {string[]} allowedEmails
+ */
+export function isGeneralLoginRestrictionActive(domains = [], allowedEmails = []) {
+  return (
+    (Array.isArray(domains) && domains.length > 0) ||
+    (Array.isArray(allowedEmails) && allowedEmails.length > 0)
+  );
+}
+
+/**
+ * Cached allowlist. Empty domains + empty emails ⇒ no login restriction.
  * @returns {Promise<string[]>}
  */
 export async function getGeneralLoginAllowedDomains() {
@@ -91,9 +103,11 @@ export async function getGeneralLoginAllowedEmails() {
 }
 
 /**
- * Whether a Google login may proceed under the general-dashboard domain allowlist.
- * Empty domain list ⇒ allow. Platform owners, active test emails, and explicitly
- * approved emails are exempt. Existing users1 rows are NOT exempt.
+ * Whether a Google login may proceed under the general-dashboard allowlist.
+ * Both domain and individual-email lists empty ⇒ allow everyone (owners/test
+ * still pass). Otherwise only matching domains, individually whitelisted
+ * emails, platform owners, and active test emails. Existing users1 rows are
+ * NOT exempt.
  *
  * @param {unknown} email
  */
@@ -110,8 +124,9 @@ export async function isGeneralLoginEmailAllowed(email) {
   }
 
   const { domains, allowedEmails } = await getGeneralLoginSettings();
-  if (domains.length === 0) return true;
+  if (!isGeneralLoginRestrictionActive(domains, allowedEmails)) return true;
   if (allowedEmails.includes(normalized)) return true;
+  if (domains.length === 0) return false;
   return emailMatchesAnyAllowedDomain(normalized, domains);
 }
 
@@ -140,19 +155,10 @@ export async function listGeneralLoginDomains() {
   return {
     domains,
     allowedEmails,
-    restrictionActive: domains.length > 0,
+    restrictionActive: isGeneralLoginRestrictionActive(domains, allowedEmails),
     updatedAt,
     updatedBy,
   };
-}
-
-function serializeDomains(row, fallbackDomain) {
-  const domains = Array.isArray(row?.domains)
-    ? [...new Set(row.domains.map(normalizeLoginDomain).filter(Boolean))].sort()
-    : fallbackDomain
-      ? [fallbackDomain]
-      : [];
-  return domains;
 }
 
 export async function addGeneralLoginDomain(input = {}) {
@@ -168,7 +174,7 @@ export async function addGeneralLoginDomain(input = {}) {
   }
 
   const updatedBy = normalizeEmail(input.updatedBy);
-  const row = await GeneralLoginDomainSettings.findOneAndUpdate(
+  await GeneralLoginDomainSettings.findOneAndUpdate(
     { settingsKey: SETTINGS_KEY },
     {
       $setOnInsert: { settingsKey: SETTINGS_KEY },
@@ -176,14 +182,18 @@ export async function addGeneralLoginDomain(input = {}) {
       $set: { updatedBy },
     },
     { upsert: true, new: true }
-  ).lean();
+  );
 
   invalidateGeneralLoginDomainCache();
-  const domains = serializeDomains(row, domain);
+  const settings = await getGeneralLoginSettings();
   return {
     domain,
-    domains,
-    restrictionActive: domains.length > 0,
+    domains: settings.domains,
+    allowedEmails: settings.allowedEmails,
+    restrictionActive: isGeneralLoginRestrictionActive(
+      settings.domains,
+      settings.allowedEmails
+    ),
   };
 }
 
@@ -197,7 +207,7 @@ export async function removeGeneralLoginDomain(input = {}) {
   }
 
   const updatedBy = normalizeEmail(input.updatedBy);
-  const row = await GeneralLoginDomainSettings.findOneAndUpdate(
+  await GeneralLoginDomainSettings.findOneAndUpdate(
     { settingsKey: SETTINGS_KEY },
     {
       $pull: { domains: domain },
@@ -207,11 +217,15 @@ export async function removeGeneralLoginDomain(input = {}) {
   ).lean();
 
   invalidateGeneralLoginDomainCache();
-  const domains = serializeDomains(row, null);
+  const settings = await getGeneralLoginSettings();
   return {
     domain,
-    domains,
-    restrictionActive: domains.length > 0,
+    domains: settings.domains,
+    allowedEmails: settings.allowedEmails,
+    restrictionActive: isGeneralLoginRestrictionActive(
+      settings.domains,
+      settings.allowedEmails
+    ),
   };
 }
 
@@ -407,6 +421,59 @@ export async function dismissGeneralWhitelistRequest(input = {}) {
 }
 
 /**
+ * Manually whitelist an individual email (platform admin).
+ * @param {{ email?: unknown, updatedBy?: unknown }} input
+ */
+export async function addGeneralAllowedEmail(input = {}) {
+  const email = normalizeEmail(input.email);
+  if (!EMAIL_RE.test(email)) {
+    throw httpError("Enter a valid email to whitelist.", 400);
+  }
+  if (mongoose.connection.readyState !== 1) {
+    throw httpError("Cannot update until the database is connected.", 503);
+  }
+
+  const existingSettings = await getGeneralLoginSettings();
+  if (existingSettings.allowedEmails.includes(email)) {
+    return {
+      ok: true,
+      email,
+      alreadyAllowed: true,
+      allowedEmails: existingSettings.allowedEmails,
+      domains: existingSettings.domains,
+      restrictionActive: isGeneralLoginRestrictionActive(
+        existingSettings.domains,
+        existingSettings.allowedEmails
+      ),
+    };
+  }
+
+  await GeneralLoginDomainSettings.findOneAndUpdate(
+    { settingsKey: SETTINGS_KEY },
+    {
+      $setOnInsert: { settingsKey: SETTINGS_KEY },
+      $addToSet: { allowedEmails: email },
+      $set: { updatedBy: normalizeEmail(input.updatedBy) },
+    },
+    { upsert: true, new: true }
+  );
+
+  invalidateGeneralLoginDomainCache();
+  const settings = await getGeneralLoginSettings();
+  return {
+    ok: true,
+    email,
+    alreadyAllowed: false,
+    allowedEmails: settings.allowedEmails,
+    domains: settings.domains,
+    restrictionActive: isGeneralLoginRestrictionActive(
+      settings.domains,
+      settings.allowedEmails
+    ),
+  };
+}
+
+/**
  * Remove an individually approved email from the allowlist.
  * @param {{ email?: unknown, updatedBy?: unknown }} input
  */
@@ -430,5 +497,14 @@ export async function removeGeneralAllowedEmail(input = {}) {
 
   invalidateGeneralLoginDomainCache();
   const settings = await getGeneralLoginSettings();
-  return { ok: true, email, allowedEmails: settings.allowedEmails };
+  return {
+    ok: true,
+    email,
+    allowedEmails: settings.allowedEmails,
+    domains: settings.domains,
+    restrictionActive: isGeneralLoginRestrictionActive(
+      settings.domains,
+      settings.allowedEmails
+    ),
+  };
 }

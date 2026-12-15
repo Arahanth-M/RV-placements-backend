@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
 
 /**
- * Singleton settings for /general Google login email-domain allowlist.
- * Empty `domains` ⇒ no domain restriction (disposable / spam checks still apply).
+ * Singleton settings for /general Google login allowlist.
+ * Both `domains` and `allowedEmails` empty ⇒ no restriction
+ * (disposable / spam checks still apply). Otherwise only matching domains
+ * or individually whitelisted emails may sign in.
  */
 const generalLoginDomainSettingsSchema = new mongoose.Schema(
   {
@@ -19,8 +21,8 @@ const generalLoginDomainSettingsSchema = new mongoose.Schema(
       default: [],
     },
     /**
-     * Individual emails approved via whitelist requests (exceptions to domain allowlist).
-     * Only applies when `domains` is non-empty.
+     * Individual emails approved by platform admin (or via whitelist requests).
+     * Alone (with empty domains) still activates restriction.
      */
     allowedEmails: {
       type: [String],

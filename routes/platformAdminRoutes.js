@@ -85,6 +85,7 @@ import {
   setTestEmail,
 } from "../services/testEmailService.js";
 import {
+  addGeneralAllowedEmail,
   addGeneralLoginDomain,
   approveGeneralWhitelistRequest,
   dismissGeneralWhitelistRequest,
@@ -1275,6 +1276,27 @@ router.post("/login-domains/whitelist-requests/:id/dismiss", async (req, res) =>
     return res
       .status(status)
       .json({ error: error?.message || "Failed to dismiss whitelist request" });
+  }
+});
+
+router.post("/login-domains/allowed-emails", async (req, res) => {
+  try {
+    const result = await addGeneralAllowedEmail({
+      email: req.body?.email,
+      updatedBy: req.user?.email,
+    });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error(
+        "[platform-admin] add allowed email:",
+        error?.message || error
+      );
+    }
+    return res
+      .status(status)
+      .json({ error: error?.message || "Failed to whitelist email" });
   }
 });
 
