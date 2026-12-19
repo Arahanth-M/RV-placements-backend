@@ -93,6 +93,41 @@ export async function setCachedCompanyList(placementYear, clusterRaw, collegeIdR
   return setJSON(key, list, COMPANY_LIST_REDIS_TTL_SECONDS);
 }
 
+/**
+ * Short TTL: creating a platform-listed company does not invalidate list keys.
+ * Lives under the list prefix so invalidateCompanyListCache clears it too.
+ */
+export const GENERAL_CATEGORY_COUNTS_TTL_SECONDS = 2 * 60;
+
+function generalCategoryCountsRedisKey(collegeIdRaw) {
+  const college =
+    collegeIdRaw != null && String(collegeIdRaw).trim() !== ""
+      ? normalizeCollegeId(collegeIdRaw)
+      : DEFAULT_COLLEGE_ID;
+  return `companies:list:${COMPANY_LIST_CACHE_SCHEMA}:general-counts:college:${college}`;
+}
+
+/**
+ * @param {unknown} collegeIdRaw
+ * @returns {Promise<{ counts: Record<string, number>, total: number } | null>}
+ */
+export async function getCachedGeneralCategoryCounts(collegeIdRaw) {
+  const cached = await getJSON(generalCategoryCountsRedisKey(collegeIdRaw));
+  return cached && typeof cached === "object" && cached.counts ? cached : null;
+}
+
+/**
+ * @param {unknown} collegeIdRaw
+ * @param {{ counts: Record<string, number>, total: number }} payload
+ */
+export async function setCachedGeneralCategoryCounts(collegeIdRaw, payload) {
+  return setJSON(
+    generalCategoryCountsRedisKey(collegeIdRaw),
+    payload,
+    GENERAL_CATEGORY_COUNTS_TTL_SECONDS
+  );
+}
+
 /** Drop all company list cache keys (any year/cluster/college). */
 export async function invalidateCompanyListCache() {
   try {

@@ -24,8 +24,14 @@ import redis from "../utils/redis.js";
 import { companyDetailRedisKey, invalidateCompanyDetailCache } from "../services/companyDetailCache.js";
 import {
   getCachedCompanyList,
+  getCachedGeneralCategoryCounts,
   setCachedCompanyList,
+  setCachedGeneralCategoryCounts,
 } from "../services/companyListCache.js";
+import {
+  GENERAL_COMPANY_CATEGORIES,
+  groupCompaniesByGeneralCategory,
+} from "../utils/generalCompanyCategory.js";
 import { attachTrendingFlagsToCompanyList, attachAdminCompanyCardViews, stripCompanyListViews } from "../services/companyCardTrending.js";
 import { attachCardContentUpdatedAt } from "../services/companyCardContentUpdated.js";
 import { attachPlatformPrepCoverageToCompanyList } from "../services/companyPlatformPrepCoverage.js";
@@ -153,80 +159,128 @@ companyRouter.post("/", authJWT, validateRequest(companyCreateSchema), async (re
     res.status(500).json({ message: "Server error" });
   }
 });
+
+/** Sorted list behind GET /api/companies (Redis-cached, before per-viewer fields). */
+async function loadSortedCompanyList(selectedYear, requestedCluster, collegeId) {
+  const cachedList = await getCachedCompanyList(
+    selectedYear,
+    requestedCluster,
+    collegeId
+  );
+  if (cachedList) return cachedList;
+
+  // Cluster-scoped merge (Mongo read-only). Filter retained as safety net.
+  const companies = await listApprovedCompaniesLegacyMerged(
+    selectedYear,
+    collegeId,
+    requestedCluster
+  );
+  const scopedCompanies =
+    requestedCluster == null
+      ? companies
+      : companies.filter(
+          (c) =>
+            clusterKeyFromPlacementVisitClusterField(c?.cluster) === requestedCluster
+        );
+
+  const list = scopedCompanies.map((c) => {
+    const focusTags = getCompanyFocusTags(c);
+    const { onlineQuestions, interviewQuestions, interviewProcess, Must_Do_Topics, ...rest } = c;
+    const withCategory = attachPlacementCategoryToCompany(
+      { ...rest, focusTags },
+      { collegeId }
+    );
+    return projectCompanyListResponse({
+      ...withCategory,
+      // Prefer list meta (already college-scoped with RVITM→RVCE CTC fallback).
+      category: c.category ?? withCategory.category,
+      totalCtcRupees:
+        c.totalCtcRupees != null ? c.totalCtcRupees : withCategory.totalCtcRupees,
+      placementAnyYearPpoOnCampus: c.placementAnyYearPpoOnCampus,
+      placementHasDreamTierVisit: c.placementHasDreamTierVisit,
+      placementDreamTierForListingYear: c.placementDreamTierForListingYear,
+      placementSummerInternshipForListingYear:
+        c.placementSummerInternshipForListingYear,
+      placementSummerStrictVisitForListingYear:
+        c.placementSummerStrictVisitForListingYear,
+      placementDreamDisplayType: c.placementDreamDisplayType,
+      placementDreamDetailYear: c.placementDreamDetailYear,
+      placementSummerDisplayType: c.placementSummerDisplayType,
+      placementSummerDetailYear: c.placementSummerDetailYear,
+      placementInternshipOnlyForListingYear: c.placementInternshipOnlyForListingYear,
+      placementInternshipOnlyDisplayType: c.placementInternshipOnlyDisplayType,
+      placementInternshipOnlyDetailYear: c.placementInternshipOnlyDetailYear,
+    });
+  });
+
+  const visitSortYear =
+    selectedYear != null && selectedYear !== ""
+      ? normalizeCompanyDetailYear(selectedYear) ?? COMPANY_VISIT_DEFAULT_YEAR
+      : COMPANY_VISIT_DEFAULT_YEAR;
+
+  const sorted = sortCompaniesForCategoryPreview(list, {
+    defaultYear: visitSortYear,
+    prioritizeNonZeroGotIn: collegeId === COLLEGE_ID_RVITM,
+  });
+  await setCachedCompanyList(selectedYear, requestedCluster, collegeId, sorted);
+  return sorted;
+}
+
 companyRouter.get("/", optionalAuthJWT, async (req, res) => {
   try {
-    const selectedYear = req.query?.year;
-    const requestedCluster = normalizePlacementClusterQuery(req.query?.cluster);
     const collegeId = req.user
       ? collegeIdFromUser(req.user)
       : DEFAULT_COLLEGE_ID;
-
-    const cachedList = await getCachedCompanyList(
-      selectedYear,
-      requestedCluster,
+    const sorted = await loadSortedCompanyList(
+      req.query?.year,
+      normalizePlacementClusterQuery(req.query?.cluster),
       collegeId
     );
-    if (cachedList) {
-      return res.json(await presentCompanyListForViewer(cachedList, req));
-    }
-
-    // Cluster-scoped merge (Mongo read-only). Filter retained as safety net.
-    const companies = await listApprovedCompaniesLegacyMerged(
-      selectedYear,
-      collegeId,
-      requestedCluster
-    );
-    const scopedCompanies =
-      requestedCluster == null
-        ? companies
-        : companies.filter(
-            (c) =>
-              clusterKeyFromPlacementVisitClusterField(c?.cluster) === requestedCluster
-          );
-
-    const list = scopedCompanies.map((c) => {
-      const focusTags = getCompanyFocusTags(c);
-      const { onlineQuestions, interviewQuestions, interviewProcess, Must_Do_Topics, ...rest } = c;
-      const withCategory = attachPlacementCategoryToCompany(
-        { ...rest, focusTags },
-        { collegeId }
-      );
-      return projectCompanyListResponse({
-        ...withCategory,
-        // Prefer list meta (already college-scoped with RVITM→RVCE CTC fallback).
-        category: c.category ?? withCategory.category,
-        totalCtcRupees:
-          c.totalCtcRupees != null ? c.totalCtcRupees : withCategory.totalCtcRupees,
-        placementAnyYearPpoOnCampus: c.placementAnyYearPpoOnCampus,
-        placementHasDreamTierVisit: c.placementHasDreamTierVisit,
-        placementDreamTierForListingYear: c.placementDreamTierForListingYear,
-        placementSummerInternshipForListingYear:
-          c.placementSummerInternshipForListingYear,
-        placementSummerStrictVisitForListingYear:
-          c.placementSummerStrictVisitForListingYear,
-        placementDreamDisplayType: c.placementDreamDisplayType,
-        placementDreamDetailYear: c.placementDreamDetailYear,
-        placementSummerDisplayType: c.placementSummerDisplayType,
-        placementSummerDetailYear: c.placementSummerDetailYear,
-        placementInternshipOnlyForListingYear: c.placementInternshipOnlyForListingYear,
-        placementInternshipOnlyDisplayType: c.placementInternshipOnlyDisplayType,
-        placementInternshipOnlyDetailYear: c.placementInternshipOnlyDetailYear,
-      });
-    });
-
-    const visitSortYear =
-      selectedYear != null && selectedYear !== ""
-        ? normalizeCompanyDetailYear(selectedYear) ?? COMPANY_VISIT_DEFAULT_YEAR
-        : COMPANY_VISIT_DEFAULT_YEAR;
-
-    const sorted = sortCompaniesForCategoryPreview(list, {
-      defaultYear: visitSortYear,
-      prioritizeNonZeroGotIn: collegeId === COLLEGE_ID_RVITM,
-    });
-    await setCachedCompanyList(selectedYear, requestedCluster, collegeId, sorted);
     return res.json(await presentCompanyListForViewer(sorted, req));
   } catch (e) {
     console.error("❌ Error fetching companies:", e.message);
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
+/**
+ * /general hub tile counts: same companies as the page (GET / + /platform-listed,
+ * deduped by _id) grouped by business model. Read-only; must stay above `GET /:id`.
+ */
+companyRouter.get("/general-category-counts", optionalAuthJWT, async (req, res) => {
+  try {
+    const collegeId = req.user
+      ? collegeIdFromUser(req.user)
+      : DEFAULT_COLLEGE_ID;
+    const cached = await getCachedGeneralCategoryCounts(collegeId);
+    if (cached) return res.json(cached);
+
+    const [visitList, platformListed] = await Promise.all([
+      loadSortedCompanyList(null, null, collegeId),
+      listPlatformListedCompaniesForGeneral().catch(() => []),
+    ]);
+    const seen = new Set();
+    const unique = [];
+    for (const company of [...visitList, ...(Array.isArray(platformListed) ? platformListed : [])]) {
+      const id = company?._id != null ? String(company._id) : "";
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      unique.push(company);
+    }
+    const grouped = groupCompaniesByGeneralCategory(unique);
+    const payload = {
+      counts: Object.fromEntries(
+        GENERAL_COMPANY_CATEGORIES.map((category) => [
+          category.id,
+          (grouped[category.id] || []).length,
+        ])
+      ),
+      total: unique.length,
+    };
+    await setCachedGeneralCategoryCounts(collegeId, payload);
+    return res.json(payload);
+  } catch (e) {
+    console.error("❌ Error fetching general category counts:", e?.message);
     return res.status(500).json({ error: "Server error" });
   }
 });

@@ -34,6 +34,8 @@ import billingRouter from "./routes/billingRoutes.js";
 import interviewQuestionBankRouter from "./routes/interviewQuestionBankRoutes.js";
 import practiceChallengeRouter from "./routes/practiceChallengeRoutes.js";
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
+import onlineTestRouter from "./routes/onlineTestRoutes.js";
+import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
 import { createHealthHandler } from "./server/healthHandler.js";
 
 const app = createExpressApp();
@@ -47,6 +49,7 @@ app.use(routes.LOGO, logoRouter);
 app.use(routes.SUBMISSIONS, submissionRouter);
 app.use(routes.COMPANIES, companyRouter);
 app.use(routes.EXPERIENCES, experienceRouter);
+app.use(routes.ONLINE_TESTS_ADMIN, onlineTestAdminRouter);
 app.use(`${routes.ADMIN}/platform`, platformAdminRouter);
 app.use(`${routes.ADMIN}/platform`, companyResearchRouter);
 app.use(routes.ADMIN, adminRouter);
@@ -65,6 +68,7 @@ app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 // Live clients still call this path. Edge nginx sends it here, not to backend-interview.
 app.use(routes.PRACTICE_CHALLENGES_LEGACY, practiceChallengeRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
+app.use(routes.ONLINE_TESTS, onlineTestRouter);
 
 if (process.env.NODE_ENV !== "test") {
   connectDB(config.MONGO_URI).then(async () => {

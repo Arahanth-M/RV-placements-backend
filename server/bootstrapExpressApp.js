@@ -105,6 +105,10 @@ export function applySharedHttpMiddleware(app, options = {}) {
       if (req.path === "/api/billing/webhook") {
         return next();
       }
+      // Has its own per-user limiter; a whole college may share one NAT IP mid-test.
+      if (req.path.startsWith("/api/online-tests")) {
+        return next();
+      }
       return globalLimiter(req, res, next);
     });
   }

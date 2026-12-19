@@ -41,6 +41,8 @@ import dauRouter from "./routes/dauRoutes.js";
 import billingRouter from "./routes/billingRoutes.js";
 import interviewQuestionBankRouter from "./routes/interviewQuestionBankRoutes.js";
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
+import onlineTestRouter from "./routes/onlineTestRoutes.js";
+import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
 
 import "./services/passport.js";
 
@@ -131,6 +133,10 @@ if (process.env.NODE_ENV !== "test") {
     if (req.path === "/api/billing/webhook") {
       return next();
     }
+    // Has its own per-user limiter; a whole college may share one NAT IP mid-test.
+    if (req.path.startsWith("/api/online-tests")) {
+      return next();
+    }
     return globalLimiter(req, res, next);
   });
 }
@@ -183,6 +189,7 @@ app.use(routes.LOGO, logoRouter);
 app.use(routes.SUBMISSIONS, submissionRouter);
 app.use(routes.COMPANIES, companyRouter);
 app.use(routes.EXPERIENCES, experienceRouter);
+app.use(routes.ONLINE_TESTS_ADMIN, onlineTestAdminRouter);
 app.use(`${routes.ADMIN}/platform`, platformAdminRouter);
 app.use(`${routes.ADMIN}/platform`, companyResearchRouter);
 app.use(routes.ADMIN, adminRouter);
@@ -202,6 +209,7 @@ app.use(routes.DAU, dauRouter);
 app.use(routes.BILLING, billingRouter);
 app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
+app.use(routes.ONLINE_TESTS, onlineTestRouter);
 
 /**
  * 6. Server Initialization

@@ -105,6 +105,8 @@ export const routes = {
   PRACTICE_CHALLENGES: '/api/interview/practice-challenges',
   PRACTICE_CHALLENGES_LEGACY: '/api/practice-challenges',
   DRIVE_CALENDAR: '/api/drive-calendar',
+  ONLINE_TESTS: '/api/online-tests',
+  ONLINE_TESTS_ADMIN: '/api/admin/platform/online-tests',
   RESUME: '/api/resume',
   PREP_PATH: '/api/prep-path',
   DAU: '/api/dau',
