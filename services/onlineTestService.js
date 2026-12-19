@@ -107,56 +107,122 @@ function questionCount(test) {
 }
 
 // ---------------------------------------------------------------------------
+// Test + question cache
+// ---------------------------------------------------------------------------
+
+/**
+ * Per-process cache of a test and its questions (including correct answers, which
+ * never leave the server). Admin edits clear the entry; the TTL bounds staleness
+ * for changes made elsewhere (other instances, import scripts).
+ */
+const BUNDLE_TTL_MS = 60 * 1000;
+const BUNDLE_CACHE_MAX = 200;
+const bundleCache = new Map();
+
+async function loadTestBundle(id) {
+  const test = await OnlineTest.findById(id).lean();
+  if (!test) return { test: null, questionsById: new Map() };
+  const questions = await OnlineTestQuestion.find({ _id: { $in: test.questionIds } })
+    .select({ text: 1, options: 1, correctOptionIds: 1 })
+    .lean();
+  return { test, questionsById: new Map(questions.map((q) => [String(q._id), q])) };
+}
+
+function pruneBundleCache(now) {
+  if (bundleCache.size < BUNDLE_CACHE_MAX) return;
+  for (const [key, entry] of bundleCache) {
+    if (entry.expiresAt <= now) bundleCache.delete(key);
+  }
+}
+
+/** Callers must treat the returned test and questions as read-only. */
+function getTestBundle(testId) {
+  const key = String(testId);
+  const now = Date.now();
+  const hit = bundleCache.get(key);
+  if (hit && hit.expiresAt > now) return hit.promise;
+
+  pruneBundleCache(now);
+  const promise = loadTestBundle(key).then(
+    (bundle) => {
+      // Unknown ids are not cached, so random ids cannot grow the map.
+      if (!bundle.test && bundleCache.get(key)?.promise === promise) bundleCache.delete(key);
+      return bundle;
+    },
+    (err) => {
+      if (bundleCache.get(key)?.promise === promise) bundleCache.delete(key);
+      throw err;
+    }
+  );
+  bundleCache.set(key, { promise, expiresAt: now + BUNDLE_TTL_MS });
+  return promise;
+}
+
+function forgetTestBundle(testId) {
+  bundleCache.delete(String(testId));
+}
+
+// ---------------------------------------------------------------------------
 // Grading / finalization
 // ---------------------------------------------------------------------------
 
-async function gradeAnswers(attempt) {
-  const ids = attempt.questionOrder.map((q) => q.questionId);
-  const questions = await OnlineTestQuestion.find({ _id: { $in: ids } })
-    .select({ correctOptionIds: 1 })
-    .lean();
-  const correctById = new Map(questions.map((q) => [String(q._id), q.correctOptionIds || []]));
+/** Fields needed to grade an attempt and answer the student after it closes. */
+const FINALIZE_FIELDS = {
+  testId: 1,
+  status: 1,
+  startedAt: 1,
+  deadlineAt: 1,
+  submittedAt: 1,
+  submitReason: 1,
+  answers: 1,
+  violationCount: 1,
+  score: 1,
+  timeTakenSeconds: 1,
+};
+
+function gradeAnswers(answers, questionsById) {
   let score = 0;
-  for (const answer of attempt.answers) {
-    const correct = correctById.get(String(answer.questionId));
+  for (const answer of answers || []) {
+    const correct = questionsById.get(String(answer.questionId))?.correctOptionIds;
     const selected = answer.selectedOptionIds || [];
-    if (correct && selected.length && sameIdSet(selected, correct)) score += 1;
+    if (correct?.length && selected.length && sameIdSet(selected, correct)) score += 1;
   }
   return score;
 }
 
-/**
- * Locks the attempt (no more answer saves) and then scores it.
- * Safe to call concurrently: only the first caller flips status.
- */
-async function finalizeAttempt(attemptId, reason, now = new Date()) {
-  const current = await OnlineTestAttempt.findById(attemptId).select({ deadlineAt: 1, status: 1 }).lean();
-  if (!current) return null;
-  if (current.status === "submitted") return OnlineTestAttempt.findById(attemptId);
-
-  const submittedAt = now > current.deadlineAt ? current.deadlineAt : now;
-  const locked = await OnlineTestAttempt.findOneAndUpdate(
-    { _id: attemptId, status: "in_progress" },
-    { $set: { status: "submitted", submittedAt, submitReason: reason } },
-    { new: true }
-  );
-  if (!locked) return OnlineTestAttempt.findById(attemptId);
-
-  const score = await gradeAnswers(locked);
+async function scoreAttempt(attempt) {
+  const { questionsById } = await getTestBundle(attempt.testId);
+  const score = gradeAnswers(attempt.answers, questionsById);
   const timeTakenSeconds = Math.max(
     0,
-    Math.round((submittedAt.getTime() - new Date(locked.startedAt).getTime()) / 1000)
+    Math.round((new Date(attempt.submittedAt).getTime() - new Date(attempt.startedAt).getTime()) / 1000)
   );
-  return OnlineTestAttempt.findByIdAndUpdate(
-    attemptId,
-    { $set: { score, timeTakenSeconds } },
-    { new: true }
-  );
+  await OnlineTestAttempt.updateOne({ _id: attempt._id }, { $set: { score, timeTakenSeconds } });
+  return { ...attempt, score, timeTakenSeconds };
+}
+
+/**
+ * Locks the attempt (no more answer saves), then scores the answers returned by the lock.
+ * Safe to call concurrently: only the first caller flips status.
+ * `reason: "auto"` picks "time_up" or "manual" from the deadline.
+ */
+async function finalizeAttempt(filter, reason, now = new Date()) {
+  const submitReason =
+    reason === "auto"
+      ? { $cond: [{ $gte: [now, "$deadlineAt"] }, "time_up", "manual"] }
+      : { $literal: reason };
+  const locked = await OnlineTestAttempt.findOneAndUpdate(
+    { ...filter, status: "in_progress" },
+    [{ $set: { status: "submitted", submittedAt: { $min: [now, "$deadlineAt"] }, submitReason } }],
+    { new: true, projection: FINALIZE_FIELDS }
+  ).lean();
+  if (!locked) return OnlineTestAttempt.findOne(filter).select(FINALIZE_FIELDS).lean();
+  return scoreAttempt(locked);
 }
 
 async function finalizeIfExpired(attempt, now = new Date()) {
   if (attempt && attempt.status === "in_progress" && now >= new Date(attempt.deadlineAt)) {
-    return finalizeAttempt(attempt._id, "time_up", now);
+    return finalizeAttempt({ _id: attempt._id }, "time_up", now);
   }
   return attempt;
 }
@@ -170,7 +236,14 @@ async function finalizeExpiredAttemptsForTest(testId, now = new Date()) {
     .select({ _id: 1 })
     .lean();
   for (const row of expired) {
-    await finalizeAttempt(row._id, "time_up", now);
+    await finalizeAttempt({ _id: row._id }, "time_up", now);
+  }
+  // Locked but never scored (e.g. the process stopped between the two writes).
+  const unscored = await OnlineTestAttempt.find({ testId, status: "submitted", score: null })
+    .select(FINALIZE_FIELDS)
+    .lean();
+  for (const attempt of unscored) {
+    await scoreAttempt(attempt);
   }
 }
 
@@ -223,18 +296,24 @@ export async function listTestsForStudent(user) {
   return tests.map((t) => studentTestCard(t, attemptByTest.get(String(t._id)), now));
 }
 
+async function loadTestBundleOr404(testId) {
+  const bundle = await getTestBundle(toObjectId(testId, "test id"));
+  if (!bundle.test) throw appError("Test not found.", "TEST_NOT_FOUND", 404);
+  return bundle;
+}
+
 async function loadVisibleTest(testId) {
-  const test = await OnlineTest.findById(toObjectId(testId, "test id")).lean();
-  if (!test || test.status === "draft") {
-    throw appError("Test not found.", "TEST_NOT_FOUND", 404);
-  }
-  return test;
+  const bundle = await loadTestBundleOr404(testId);
+  if (bundle.test.status === "draft") throw appError("Test not found.", "TEST_NOT_FOUND", 404);
+  return bundle;
 }
 
 export async function getTestForStudent(user, testId) {
   const actor = actorFromUser(user);
-  const test = await loadVisibleTest(testId);
-  let attempt = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId });
+  const { test } = await loadVisibleTest(testId);
+  let attempt = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
+    .select({ status: 1, startedAt: 1, deadlineAt: 1, submittedAt: 1 })
+    .lean();
   attempt = await finalizeIfExpired(attempt);
   return {
     test: studentTestCard(test, attempt, new Date()),
@@ -243,28 +322,71 @@ export async function getTestForStudent(user, testId) {
   };
 }
 
-export async function startAttempt(user, testId, body = {}, meta = {}) {
-  const actor = actorFromUser(user);
-  const test = await loadVisibleTest(testId);
-  const now = new Date();
-
+/** `{ resumed: true }` for an open attempt, throws if it is submitted, null if there is none. */
+async function resumeExistingAttempt(test, actor, now) {
   const existing = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
     .select({ status: 1, deadlineAt: 1 })
     .lean();
-  if (existing) {
-    const settled = await finalizeIfExpired(existing, now);
-    if (settled.status === "submitted") {
-      throw appError("You have already submitted this test.", "ALREADY_SUBMITTED", 409);
-    }
-    return { resumed: true };
+  if (!existing) return null;
+  const settled = await finalizeIfExpired(existing, now);
+  if (settled.status === "submitted") {
+    throw appError("You have already submitted this test.", "ALREADY_SUBMITTED", 409);
+  }
+  return { resumed: true };
+}
+
+export async function startAttempt(user, testId, body = {}, meta = {}) {
+  const actor = actorFromUser(user);
+  const { test, questionsById } = await loadVisibleTest(testId);
+  const now = new Date();
+
+  let order;
+  try {
+    order = validatedStartOrder(test, questionsById, body, now);
+  } catch (err) {
+    // A student who already has an attempt resumes it even if the window has since closed.
+    const resumed = await resumeExistingAttempt(test, actor, now);
+    if (resumed) return resumed;
+    throw err;
   }
 
+  try {
+    await OnlineTestAttempt.create({
+      testId: test._id,
+      userId: actor.userId,
+      email: actor.email,
+      nameEntered: str(body.name).slice(0, 120),
+      institutionCode: test.accessCode,
+      institutionName: test.institutionName,
+      consent: {
+        accepted: true,
+        acceptedAt: now,
+        version: ONLINE_TEST_CONSENT_VERSION,
+        items: consentItemsFor(test).map((item) => ({ ...item, accepted: true })),
+      },
+      startedAt: now,
+      deadlineAt: new Date(now.getTime() + test.durationMinutes * 60 * 1000),
+      questionOrder: order,
+      answers: order.map((q) => ({ questionId: q.questionId })),
+      totalQuestions: order.length,
+      userAgent: str(meta.userAgent).slice(0, 400),
+    });
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+    const resumed = await resumeExistingAttempt(test, actor, now);
+    if (resumed) return resumed;
+    throw err;
+  }
+  return { resumed: false };
+}
+
+/** Checks the start form and returns this student's shuffled question/option order. */
+function validatedStartOrder(test, questionsById, body, now) {
   const state = testWindowState(test, now);
   if (state === "upcoming") throw appError("This test has not opened yet.", "TEST_NOT_OPEN", 409);
   if (state !== "open") throw appError("This test is closed.", "TEST_CLOSED", 409);
 
-  const name = str(body.name);
-  if (name.length < 2) throw appError("Please enter your full name.", "INVALID_NAME");
+  if (str(body.name).length < 2) throw appError("Please enter your full name.", "INVALID_NAME");
   const code = str(body.institutionCode);
   if (!ACCESS_CODE_RE.test(code)) {
     throw appError("Institution code must be exactly 6 digits.", "INVALID_INSTITUTION_CODE");
@@ -285,54 +407,38 @@ export async function startAttempt(user, testId, body = {}, meta = {}) {
     );
   }
 
-  const questions = await OnlineTestQuestion.find({ _id: { $in: test.questionIds } })
-    .select({ options: 1, correctOptionIds: 1 })
-    .lean();
+  const questions = (test.questionIds || [])
+    .map((id) => questionsById.get(String(id)))
+    .filter(Boolean);
   if (questions.length !== questionCount(test)) {
     throw appError("This test is not ready yet. Please contact the organisers.", "TEST_INCOMPLETE", 409);
   }
 
-  const order = shuffled(questions).map((q) => ({
+  return shuffled(questions).map((q) => ({
     questionId: q._id,
     optionOrder: shuffled(q.options.map((o) => o.id)),
     multipleCorrect: (q.correctOptionIds || []).length > 1,
   }));
-
-  try {
-    await OnlineTestAttempt.create({
-      testId: test._id,
-      userId: actor.userId,
-      email: actor.email,
-      nameEntered: name.slice(0, 120),
-      institutionCode: test.accessCode,
-      institutionName: test.institutionName,
-      consent: {
-        accepted: true,
-        acceptedAt: now,
-        version: ONLINE_TEST_CONSENT_VERSION,
-        items: consentItems.map((item) => ({ ...item, accepted: true })),
-      },
-      startedAt: now,
-      deadlineAt: new Date(now.getTime() + test.durationMinutes * 60 * 1000),
-      questionOrder: order,
-      answers: order.map((q) => ({ questionId: q.questionId })),
-      totalQuestions: order.length,
-      userAgent: str(meta.userAgent).slice(0, 400),
-    });
-  } catch (err) {
-    if (err?.code === 11000) return { resumed: true };
-    throw err;
-  }
-  return { resumed: false };
 }
 
-async function loadOwnAttempt(actor, testId) {
-  const attempt = await OnlineTestAttempt.findOne({
+async function loadOwnAttempt(actor, testId, select) {
+  let query = OnlineTestAttempt.findOne({
     testId: toObjectId(testId, "test id"),
     userId: actor.userId,
   });
+  if (select) query = query.select(select);
+  const attempt = await query.lean();
   if (!attempt) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
   return attempt;
+}
+
+/**
+ * Explains why a conditional write on an attempt matched nothing:
+ * 404 if there is no attempt, otherwise the attempt is closed (finalized here if time ran out).
+ */
+async function closedAttemptState(actor, testId, now) {
+  const attempt = await loadOwnAttempt(actor, testId, FINALIZE_FIELDS);
+  return finalizeIfExpired(attempt, now);
 }
 
 function closedAttemptResponse(attempt) {
@@ -345,21 +451,15 @@ function closedAttemptResponse(attempt) {
 
 export async function getAttemptView(user, testId) {
   const actor = actorFromUser(user);
-  const test = await loadVisibleTest(testId);
-  let attempt = await loadOwnAttempt(actor, testId);
+  const { test, questionsById } = await loadVisibleTest(testId);
+  let attempt = await loadOwnAttempt(actor, testId, { violations: 0, consent: 0 });
   attempt = await finalizeIfExpired(attempt);
   if (attempt.status === "submitted") {
     return { test: { id: String(test._id), title: test.title }, attempt: closedAttemptResponse(attempt) };
   }
 
-  const ids = attempt.questionOrder.map((q) => q.questionId);
-  const questions = await OnlineTestQuestion.find({ _id: { $in: ids } })
-    .select({ text: 1, options: 1 })
-    .lean();
-  const byId = new Map(questions.map((q) => [String(q._id), q]));
-
   const items = attempt.questionOrder.map((entry) => {
-    const q = byId.get(String(entry.questionId));
+    const q = questionsById.get(String(entry.questionId));
     const optionById = new Map((q?.options || []).map((o) => [o.id, o.text]));
     return {
       questionId: String(entry.questionId),
@@ -395,27 +495,28 @@ export async function getAttemptView(user, testId) {
   };
 }
 
+/**
+ * One conditional write per save. Options are checked against the cached question;
+ * the write itself only matches an open attempt that is still before its deadline.
+ */
 export async function saveAnswer(user, testId, questionIdRaw, body = {}) {
   const actor = actorFromUser(user);
   const questionId = toObjectId(questionIdRaw, "question id");
-  const attempt = await loadOwnAttempt(actor, testId);
-  const now = new Date();
-  const settled = await finalizeIfExpired(attempt, now);
-  if (settled.status === "submitted") {
-    throw appError("This test has already been submitted.", "ATTEMPT_CLOSED", 409);
+  const { test, questionsById } = await loadTestBundleOr404(testId);
+  const question = questionsById.get(String(questionId));
+  if (!question) {
+    throw appError("Question is not part of this test.", "QUESTION_NOT_IN_TEST", 400);
   }
-
-  const entry = attempt.questionOrder.find((q) => String(q.questionId) === String(questionId));
-  if (!entry) throw appError("Question is not part of this test.", "QUESTION_NOT_IN_TEST", 400);
+  const now = new Date();
 
   const set = { "answers.$.updatedAt": now };
   if (body.selectedOptionIds !== undefined) {
     const selected = [...new Set((body.selectedOptionIds || []).map((id) => str(String(id))))];
-    const allowed = new Set(entry.optionOrder);
+    const allowed = new Set((question.options || []).map((o) => o.id));
     if (!selected.every((id) => allowed.has(id))) {
       throw appError("Invalid option selected.", "INVALID_OPTION", 400);
     }
-    if (!entry.multipleCorrect && selected.length > 1) {
+    if ((question.correctOptionIds || []).length <= 1 && selected.length > 1) {
       throw appError("Only one option can be selected for this question.", "SINGLE_CHOICE", 400);
     }
     set["answers.$.selectedOptionIds"] = selected;
@@ -426,7 +527,8 @@ export async function saveAnswer(user, testId, questionIdRaw, body = {}) {
 
   const result = await OnlineTestAttempt.updateOne(
     {
-      _id: attempt._id,
+      testId: test._id,
+      userId: actor.userId,
       status: "in_progress",
       deadlineAt: { $gt: now },
       "answers.questionId": questionId,
@@ -434,6 +536,7 @@ export async function saveAnswer(user, testId, questionIdRaw, body = {}) {
     { $set: set }
   );
   if (!result.matchedCount) {
+    await closedAttemptState(actor, testId, now);
     throw appError("This test has already been submitted.", "ATTEMPT_CLOSED", 409);
   }
   return { saved: true, savedAt: now };
@@ -443,11 +546,19 @@ export async function recordViolation(user, testId, body = {}) {
   const actor = actorFromUser(user);
   const type = str(body.type);
   if (!VIOLATION_TYPES.includes(type)) throw appError("Invalid violation type.", "INVALID_VIOLATION");
-  const test = await loadVisibleTest(testId);
-  const attempt = await loadOwnAttempt(actor, testId);
+  const { test } = await loadVisibleTest(testId);
   const now = new Date();
-  const settled = await finalizeIfExpired(attempt, now);
-  if (settled.status === "submitted") {
+
+  const updated = await OnlineTestAttempt.findOneAndUpdate(
+    { testId: test._id, userId: actor.userId, status: "in_progress", deadlineAt: { $gt: now } },
+    {
+      $push: { violations: { type, at: now, detail: str(body.detail).slice(0, 200) } },
+      $inc: { violationCount: 1 },
+    },
+    { new: true, projection: { _id: 1, violationCount: 1 } }
+  ).lean();
+  if (!updated) {
+    const settled = await closedAttemptState(actor, testId, now);
     return {
       violationCount: settled.violationCount,
       maxViolations: test.maxViolations,
@@ -455,20 +566,8 @@ export async function recordViolation(user, testId, body = {}) {
       submitReason: settled.submitReason,
     };
   }
-
-  const updated = await OnlineTestAttempt.findOneAndUpdate(
-    { _id: attempt._id, status: "in_progress" },
-    {
-      $push: { violations: { type, at: now, detail: str(body.detail).slice(0, 200) } },
-      $inc: { violationCount: 1 },
-    },
-    { new: true }
-  );
-  if (!updated) {
-    return { violationCount: attempt.violationCount, maxViolations: test.maxViolations, submitted: true };
-  }
   if (updated.violationCount >= test.maxViolations) {
-    const done = await finalizeAttempt(updated._id, "violations", now);
+    const done = await finalizeAttempt({ _id: updated._id }, "violations", now);
     return {
       violationCount: updated.violationCount,
       maxViolations: test.maxViolations,
@@ -481,10 +580,9 @@ export async function recordViolation(user, testId, body = {}) {
 
 export async function submitAttempt(user, testId) {
   const actor = actorFromUser(user);
-  const attempt = await loadOwnAttempt(actor, testId);
-  const now = new Date();
-  const reason = now >= new Date(attempt.deadlineAt) ? "time_up" : "manual";
-  const done = await finalizeAttempt(attempt._id, reason, now);
+  const filter = { testId: toObjectId(testId, "test id"), userId: actor.userId };
+  const done = await finalizeAttempt(filter, "auto", new Date());
+  if (!done) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
   return closedAttemptResponse(done);
 }
 
@@ -667,6 +765,7 @@ export async function updateTest(id, body = {}) {
   if (body.maxViolations !== undefined) test.maxViolations = Number(body.maxViolations);
   if (body.status !== undefined) test.status = body.status;
   await test.save();
+  forgetTestBundle(test._id);
   return adminTestRow(test.toObject());
 }
 
@@ -677,6 +776,7 @@ export async function deleteTest(id) {
   if (!test) throw appError("Test not found.", "TEST_NOT_FOUND", 404);
   const { deletedCount: attemptsDeleted } = await OnlineTestAttempt.deleteMany({ testId });
   await OnlineTest.deleteOne({ _id: testId });
+  forgetTestBundle(testId);
   return { deleted: true, attemptsDeleted };
 }
 

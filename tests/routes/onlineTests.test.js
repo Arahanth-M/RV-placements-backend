@@ -75,7 +75,7 @@ async function createOpenTest(overrides = {}) {
   return body.test;
 }
 
-async function start(cookie, testId, overrides = {}) {
+function start(cookie, testId, overrides = {}) {
   return request(app)
     .post(`${BASE}/${testId}/start`)
     .set("Cookie", [cookie])
@@ -295,6 +295,56 @@ describe("online tests", () => {
     expect(await OnlineTestAttempt.countDocuments({ userId: "student-6" })).toBe(1);
     expect(await OnlineTestQuestion.countDocuments({ bankTag: "unit" })).toBe(45);
     await createOpenTest({ title: "Reuse", accessCode: "123456" });
+  });
+
+  it("closes late saves, blocks restarts after submit and drops cached tests on edit", async () => {
+    await seedBank();
+    const test = await createOpenTest();
+    await start(studentCookie(7), test.id).expect(201);
+    await start(studentCookie(8), test.id).expect(201);
+    const view = await request(app)
+      .get(`${BASE}/${test.id}/attempt`)
+      .set("Cookie", [studentCookie(7)])
+      .expect(200);
+    const single = view.body.attempt.questions.find((q) => !q.multipleCorrect);
+    const save = (cookie, ids) =>
+      request(app)
+        .put(`${BASE}/${test.id}/attempt/answers/${single.questionId}`)
+        .set("Cookie", [cookie])
+        .send({ selectedOptionIds: ids });
+
+    await save(studentCookie(9), ["b"]).expect(404);
+    await save(studentCookie(7), ["z"]).expect(400);
+    await save(studentCookie(7), ["b"]).expect(200);
+
+    const deadlineAt = new Date(Date.now() - 1000);
+    await OnlineTestAttempt.updateOne({ userId: "student-7" }, { $set: { deadlineAt } });
+    await save(studentCookie(7), ["c"]).expect(409);
+    const expired = await OnlineTestAttempt.findOne({ userId: "student-7" }).lean();
+    expect(expired.status).toBe("submitted");
+    expect(expired.submitReason).toBe("time_up");
+    expect(expired.submittedAt.getTime()).toBe(deadlineAt.getTime());
+    expect(expired.score).toBe(1);
+
+    const again = await start(studentCookie(7), test.id).expect(409);
+    expect(again.body.code).toBe("ALREADY_SUBMITTED");
+
+    await OnlineTestAttempt.updateOne(
+      { userId: "student-8" },
+      { $set: { status: "submitted", submittedAt: new Date(), submitReason: "manual", score: null } }
+    );
+    const results = await request(app)
+      .get(`${ADMIN}/tests/${test.id}/results`)
+      .set("Cookie", [adminCookie])
+      .expect(200);
+    expect(results.body.results.find((r) => r.email === "student8@gmail.com").score).toBe(0);
+
+    await request(app)
+      .patch(`${ADMIN}/tests/${test.id}`)
+      .set("Cookie", [adminCookie])
+      .send({ status: "draft" })
+      .expect(200);
+    await request(app).get(`${BASE}/${test.id}`).set("Cookie", [studentCookie(10)]).expect(404);
   });
 
   it("rejects tests outside the 45-60 question range", async () => {
