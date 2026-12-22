@@ -1,15 +1,10 @@
-import { Queue, QueueEvents } from "bullmq";
-import { redisUrl } from "../../src/utils/redisClient.js";
+import { createQueue, createQueueEvents } from "./queueFactory.js";
 
 export const EXECUTION_QUEUE = "execution-queue";
 export const EXECUTE_DSA = "execute-dsa";
 
-const connection = redisUrl ? { url: redisUrl } : {};
-
-export const executionQueue = new Queue(EXECUTION_QUEUE, {
-  connection,
-});
-const executionQueueEvents = new QueueEvents(EXECUTION_QUEUE, { connection });
+export const executionQueue = createQueue(EXECUTION_QUEUE);
+const executionQueueEvents = createQueueEvents(EXECUTION_QUEUE);
 
 /**
  * Enqueue a code/sql execution job.

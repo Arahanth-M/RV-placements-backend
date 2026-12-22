@@ -111,6 +111,7 @@ export const routes = {
   PREP_PATH: '/api/prep-path',
   DAU: '/api/dau',
   BILLING: '/api/billing',
+  JOBS: '/api/jobs',
 };
 
 // Messages

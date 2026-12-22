@@ -97,6 +97,18 @@ export const prepPathLimiter = rateLimit({
 });
 
 /**
+ * Jobs Rate Limiter: /api/jobs is public (no login), so it is keyed by IP only.
+ */
+export const jobsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: "Too many job listing requests, please try again later",
+  handler: rateLimitExceededHandler,
+});
+
+/**
  * AI Interview Start Limiter: Very strict limit on starting new AI interview sessions.
  */
 export const aiStartLimiter = rateLimit({

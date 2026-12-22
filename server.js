@@ -15,6 +15,7 @@ import {
   submissionLimiter,
   resumeLimiter,
   prepPathLimiter,
+  jobsLimiter,
 } from "./middleware/rateLimiter.js";
 import sanitizeInput from "./middleware/sanitizeInput.js";
 
@@ -43,6 +44,7 @@ import interviewQuestionBankRouter from "./routes/interviewQuestionBankRoutes.js
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
 import onlineTestRouter from "./routes/onlineTestRoutes.js";
 import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
+import jobRouter from "./routes/jobRoutes.js";
 
 import "./services/passport.js";
 
@@ -179,6 +181,7 @@ if (process.env.NODE_ENV !== "test") {
   app.use(routes.SUBMISSIONS, submissionLimiter);
   app.use(routes.RESUME, resumeLimiter);
   app.use(routes.PREP_PATH, prepPathLimiter);
+  app.use(routes.JOBS, jobsLimiter);
 }
 
 /**
@@ -210,6 +213,7 @@ app.use(routes.BILLING, billingRouter);
 app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
 app.use(routes.ONLINE_TESTS, onlineTestRouter);
+app.use(routes.JOBS, jobRouter);
 
 /**
  * 6. Server Initialization
@@ -255,6 +259,17 @@ if (process.env.NODE_ENV !== "test") {
         console.log("[company-research] BullMQ worker started.");
       } catch (err) {
         console.error("[company-research] Failed to start embedded worker:", err?.message || err);
+      }
+    }
+
+    if (process.env.DISABLE_EMBEDDED_JOB_SYNC_WORKER === "1") {
+      console.log("[job-sync] Embedded BullMQ worker disabled.");
+    } else {
+      try {
+        const { startJobSyncWorker } = await import("./workers/jobSyncWorker.js");
+        await startJobSyncWorker();
+      } catch (err) {
+        console.error("[job-sync] Failed to start embedded worker:", err?.message || err);
       }
     }
   });

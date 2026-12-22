@@ -1,10 +1,6 @@
-import { Queue } from "bullmq";
-import { redisUrl } from "../../src/utils/redisClient.js";
+import { createQueue } from "./queueFactory.js";
 
-const connection = redisUrl ? { url: redisUrl } : {};
-
-const notificationQueue = new Queue("notificationQueue", {
-  connection,
+const notificationQueue = createQueue("notificationQueue", {
   defaultJobOptions: {
     attempts: 3,
     backoff: {

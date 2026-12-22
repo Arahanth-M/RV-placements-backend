@@ -11,6 +11,8 @@
     "worker:interview": "node workers/interviewWorker.js",
     "worker:execution": "node workers/executionWorker.js",
     "worker:company-research": "node workers/companyResearchWorker.js",
+    "jobs:sync": "node scripts/syncJobsNow.js",
+    "jobs:categories": "node scripts/listAdzunaCategories.js",
     "score:calibrate": "node scripts/calibrateInterviewScoring.js",
     "score:calibrate:live": "node scripts/calibrateInterviewScoring.js --live",
     "test": "NODE_OPTIONS='--experimental-vm-modules' jest",

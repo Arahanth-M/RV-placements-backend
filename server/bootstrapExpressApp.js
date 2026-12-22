@@ -16,6 +16,7 @@ import {
   submissionLimiter,
   resumeLimiter,
   prepPathLimiter,
+  jobsLimiter,
 } from "../middleware/rateLimiter.js";
 import sanitizeInput from "../middleware/sanitizeInput.js";
 dotenv.config();
@@ -154,6 +155,7 @@ export function attachMainRouteRateLimiters(app) {
   app.use(routes.SUBMISSIONS, submissionLimiter);
   app.use(routes.RESUME, resumeLimiter);
   app.use(routes.PREP_PATH, prepPathLimiter);
+  app.use(routes.JOBS, jobsLimiter);
 }
 
 export function createExpressApp() {

@@ -36,6 +36,7 @@ import practiceChallengeRouter from "./routes/practiceChallengeRoutes.js";
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
 import onlineTestRouter from "./routes/onlineTestRoutes.js";
 import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
+import jobRouter from "./routes/jobRoutes.js";
 import { createHealthHandler } from "./server/healthHandler.js";
 
 const app = createExpressApp();
@@ -69,6 +70,7 @@ app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 app.use(routes.PRACTICE_CHALLENGES_LEGACY, practiceChallengeRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
 app.use(routes.ONLINE_TESTS, onlineTestRouter);
+app.use(routes.JOBS, jobRouter);
 
 if (process.env.NODE_ENV !== "test") {
   connectDB(config.MONGO_URI).then(async () => {
@@ -98,6 +100,17 @@ if (process.env.NODE_ENV !== "test") {
         console.log("[company-research] BullMQ worker started.");
       } catch (err) {
         console.error("[company-research] Failed to start embedded worker:", err?.message || err);
+      }
+    }
+
+    if (process.env.DISABLE_EMBEDDED_JOB_SYNC_WORKER === "1") {
+      console.log("[job-sync] Embedded BullMQ worker disabled.");
+    } else {
+      try {
+        const { startJobSyncWorker } = await import("./workers/jobSyncWorker.js");
+        await startJobSyncWorker();
+      } catch (err) {
+        console.error("[job-sync] Failed to start embedded worker:", err?.message || err);
       }
     }
   });
