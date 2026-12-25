@@ -1,4 +1,6 @@
 import CompanyStatic from "../models/CompanyStatic.js";
+import CompanyPlatformContent from "../models/CompanyPlatformContent.js";
+import { getCompanyFocusTags } from "../utils/companyFocusTags.js";
 import {
   businessModelForGeneralCategory,
   parseGeneralCompanyCategoryParam,
@@ -130,18 +132,65 @@ export async function listPlatformListedCompaniesForGeneral() {
       verifiedNotes: 1,
       helpfulCount: 1,
       platformListed: 1,
+      must_do_topics: 1,
     })
     .lean();
+  const list = Array.isArray(rows) ? rows : [];
 
-  return (Array.isArray(rows) ? rows : []).map((row) => ({
-    _id: row._id,
-    name: String(row.name || "").trim(),
-    logo: row.logo,
-    business_model: String(row.business_model || "").trim(),
-    verified: row.verified === true,
-    verifiedAt: row.verifiedAt || null,
-    verifiedNotes: String(row.verifiedNotes || "").trim(),
-    helpfulCount: Number(row.helpfulCount) || 0,
-    platformListed: true,
-  }));
+  const platformMustDoByCompany = await loadPlatformMustDoTopics(list.map((row) => row._id));
+
+  return list.map((row) => {
+    const mustDo = mergeMustDoTopics(
+      platformMustDoByCompany.get(String(row._id)),
+      row.must_do_topics
+    );
+    return {
+      _id: row._id,
+      name: String(row.name || "").trim(),
+      logo: row.logo,
+      business_model: String(row.business_model || "").trim(),
+      verified: row.verified === true,
+      verifiedAt: row.verifiedAt || null,
+      verifiedNotes: String(row.verifiedNotes || "").trim(),
+      helpfulCount: Number(row.helpfulCount) || 0,
+      platformListed: true,
+      focusTags: getCompanyFocusTags({ Must_Do_Topics: mustDo }),
+    };
+  });
+}
+
+/**
+ * Approved platform must-do topics per company id (same filter as the detail page).
+ * @param {unknown[]} companyIds
+ * @returns {Promise<Map<string, string[]>>}
+ */
+async function loadPlatformMustDoTopics(companyIds) {
+  const byCompany = new Map();
+  if (!companyIds.length) return byCompany;
+
+  let docs = [];
+  try {
+    docs = await CompanyPlatformContent.find({ companyId: { $in: companyIds } })
+      .select({ companyId: 1, "mustDoTopics.topic": 1, "mustDoTopics.status": 1 })
+      .lean();
+  } catch (e) {
+    console.error("[platform-listed] must-do topics:", e?.message || e);
+    return byCompany;
+  }
+
+  for (const doc of docs) {
+    const topics = (Array.isArray(doc?.mustDoTopics) ? doc.mustDoTopics : [])
+      .filter((item) => !item?.status || item.status === "approved")
+      .map((item) => String(item?.topic || "").trim())
+      .filter(Boolean);
+    byCompany.set(String(doc.companyId), topics);
+  }
+  return byCompany;
+}
+
+function mergeMustDoTopics(platformTopics, staticTopics) {
+  const staticList = (Array.isArray(staticTopics) ? staticTopics : [])
+    .map((t) => String(t || "").trim())
+    .filter(Boolean);
+  return [...new Set([...(platformTopics || []), ...staticList])];
 }
