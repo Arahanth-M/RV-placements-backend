@@ -1,0 +1,499 @@
+[
+  {
+    "bankTag": "mock-cs-1",
+    "text": "In object-oriented programming, what is an object?",
+    "options": [
+      "A blueprint that describes a type",
+      "An instance created from a class",
+      "A reserved keyword used to start a program",
+      "A file that stores source code"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which OOP idea means hiding internal data and allowing access only through methods?",
+    "options": ["Inheritance", "Encapsulation", "Compilation", "Recursion"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is the main purpose of a constructor?",
+    "options": [
+      "To destroy an object when it is no longer needed",
+      "To initialize a newly created object",
+      "To convert source code into machine code",
+      "To import another class"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these are pillars of object-oriented programming? (Select all that apply)",
+    "options": ["Encapsulation", "Polymorphism", "Inheritance", "Pipelining"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "A stack follows which order?",
+    "options": ["FIFO", "LIFO", "Random access only", "Sorted order only"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Binary search can be used only when the input array is:",
+    "options": ["Empty", "Sorted", "Made of unique prime numbers", "Stored in a linked list"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is the worst-case time complexity of linear search on an array of n elements?",
+    "options": ["O(1)", "O(log n)", "O(n)", "O(n log n)"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these are linear data structures? (Select all that apply)",
+    "options": ["Array", "Stack", "Queue", "Binary tree"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which protocol is connection-oriented and provides reliable delivery?",
+    "options": ["UDP", "TCP", "IP", "ARP"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What does DNS mainly do?",
+    "options": [
+      "Encrypt web traffic",
+      "Translate domain names into IP addresses",
+      "Assign MAC addresses to cables",
+      "Compress HTTP responses"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "The default port for HTTP is:",
+    "options": ["21", "22", "80", "443"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these statements about TCP are true? (Select all that apply)",
+    "options": [
+      "It establishes a connection before sending data",
+      "It can retransmit lost segments",
+      "It is connectionless",
+      "It provides ordered delivery"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "In a relational table, a primary key must:",
+    "options": [
+      "Allow duplicate values",
+      "Uniquely identify each row and not be NULL",
+      "Always be a foreign key in the same table",
+      "Store only text values"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which SQL command is used to read rows from a table?",
+    "options": ["INSERT", "UPDATE", "SELECT", "DROP"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "A foreign key is used to:",
+    "options": [
+      "Encrypt a column",
+      "Link a row to a row in another table",
+      "Rename a database",
+      "Increase CPU speed"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these SQL commands modify rows in a table? (Select all that apply)",
+    "options": ["INSERT", "UPDATE", "DELETE", "CREATE"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which Java keyword is used by a class to inherit another class?",
+    "options": ["implements", "extends", "inherits", "instanceof"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "A queue follows which order?",
+    "options": ["LIFO", "FIFO", "Random deletion from the middle only", "Sorted insertion only"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "How many layers are there in the OSI model?",
+    "options": ["4", "5", "6", "7"],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which SQL clause filters rows before grouping?",
+    "options": ["HAVING", "WHERE", "ORDER BY", "GROUP BY"],
+    "correct": ["B"]
+  },
+
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which OOP concept lets the same method name behave differently for different object types?",
+    "options": ["Polymorphism", "Compilation", "Paging", "Deadlock"],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Method overloading means:",
+    "options": [
+      "Two classes have the same name in different packages",
+      "A class has methods with the same name but different parameter lists",
+      "A subclass replaces a parent method with the same signature",
+      "A method calls itself"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "A private field of a class can be accessed:",
+    "options": [
+      "From any other class in the program",
+      "Only from inside that class",
+      "Only from subclasses in another package",
+      "Only after the program ends"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which statements about constructors are true? (Select all that apply)",
+    "options": [
+      "A constructor has the same name as the class",
+      "A constructor has no return type",
+      "A class can have more than one constructor",
+      "A constructor must be declared static"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "In a singly linked list, each node stores:",
+    "options": [
+      "Only an index",
+      "Data and a reference to the next node",
+      "A complete copy of the whole list",
+      "Only the list length"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Breadth-first search (BFS) on a graph typically uses which data structure?",
+    "options": ["Stack", "Queue", "Heap only", "Hash set of edges only"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "On average, looking up a key in a well-sized hash table takes:",
+    "options": ["O(1)", "O(n)", "O(n log n)", "O(n^2)"],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these tree traversals visit every node of a binary tree? (Select all that apply)",
+    "options": ["Inorder", "Preorder", "Postorder", "Binary search on an unsorted array"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "A router mainly works at which OSI layer?",
+    "options": ["Physical", "Data link", "Network", "Application"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "TCP connection setup uses which handshake?",
+    "options": [
+      "One-way ping",
+      "Two-way hello",
+      "Three-way handshake",
+      "Four-way ARP only"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "An IPv4 address is how many bits long?",
+    "options": ["16", "32", "64", "128"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these are application-layer protocols? (Select all that apply)",
+    "options": ["HTTP", "FTP", "SMTP", "IP"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Normalization in DBMS is mainly used to:",
+    "options": [
+      "Reduce data redundancy",
+      "Increase network latency",
+      "Encrypt every column",
+      "Replace SQL with a programming language"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which JOIN returns only rows that match in both tables?",
+    "options": ["LEFT JOIN", "RIGHT JOIN", "INNER JOIN", "FULL OUTER JOIN"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "A database index is mainly used to:",
+    "options": [
+      "Speed up lookups on a column",
+      "Delete unused tables automatically",
+      "Replace the need for a primary key",
+      "Store images outside the database"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these can be integrity constraints in a relational database? (Select all that apply)",
+    "options": ["PRIMARY KEY", "FOREIGN KEY", "UNIQUE", "CACHE HIT"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What does the this keyword refer to in an instance method?",
+    "options": [
+      "The current object",
+      "The parent class file",
+      "The main method",
+      "The compiler"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "A recursive function must have:",
+    "options": [
+      "A base case that stops the recursion",
+      "At least three nested loops",
+      "A database connection",
+      "Only static variables"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "DHCP is used to:",
+    "options": [
+      "Assign IP addresses to hosts automatically",
+      "Translate domain names",
+      "Encrypt email",
+      "Draw routing tables by hand"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "In SQL, NULL means:",
+    "options": [
+      "The number zero",
+      "An empty string",
+      "A missing or unknown value",
+      "The boolean false"
+    ],
+    "correct": ["C"]
+  },
+
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Method overriding happens when:",
+    "options": [
+      "A subclass provides its own version of a parent method with the same signature",
+      "Two methods in one class share a name but have different parameters",
+      "A method is called before main",
+      "A class has no constructor"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which statement about an abstract class is true?",
+    "options": [
+      "It can never have any methods",
+      "It cannot be instantiated directly",
+      "It cannot have a constructor",
+      "It cannot be inherited"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "A static method belongs to:",
+    "options": [
+      "Each object separately",
+      "The class itself, not a particular object",
+      "Only the constructor",
+      "The operating system kernel"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which statements about Java inheritance are true? (Select all that apply)",
+    "options": [
+      "A class can extend only one class",
+      "A class can implement more than one interface",
+      "A subclass can reuse fields and methods of its parent",
+      "Every class must extend two parent classes"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Inorder traversal of a binary search tree visits keys in:",
+    "options": ["Random order", "Sorted order", "Reverse insertion order only", "Level order only"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is the time complexity of this loop?\n\nfor (int i = 0; i < n; i++) {\n  for (int j = 0; j < n; j++) {\n    // O(1) work\n  }\n}",
+    "options": ["O(1)", "O(n)", "O(n log n)", "O(n^2)"],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Depth-first search (DFS) on a graph is commonly implemented with:",
+    "options": ["A queue only", "A stack or recursion", "A database index", "Round-robin scheduling"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these sorting algorithms have average time complexity O(n log n)? (Select all that apply)",
+    "options": ["Merge sort", "Heap sort", "Quick sort", "Bubble sort"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "UDP is best described as:",
+    "options": [
+      "Connection-oriented and reliable",
+      "Connectionless and not guaranteeing delivery",
+      "A routing protocol used only by routers",
+      "A disk scheduling algorithm"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "A MAC address identifies:",
+    "options": [
+      "A network interface on a local network",
+      "A website domain name",
+      "An SQL table",
+      "A CPU register"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "The default port for HTTPS is:",
+    "options": ["80", "21", "25", "443"],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these devices or addresses work at the data-link layer? (Select all that apply)",
+    "options": ["Network switch", "MAC address", "Bridge", "IP address"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "In ACID, Atomicity means:",
+    "options": [
+      "A transaction is all-or-nothing",
+      "Data is stored in atoms",
+      "Every query uses an index",
+      "The database never uses locks"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which SQL clause filters groups after GROUP BY?",
+    "options": ["WHERE", "HAVING", "FROM", "VALUES"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which statement about DELETE and TRUNCATE is generally true?",
+    "options": [
+      "DELETE can remove selected rows; TRUNCATE removes all rows from a table",
+      "TRUNCATE can use a WHERE clause; DELETE cannot",
+      "Both commands drop the table structure",
+      "DELETE always resets identity counters and TRUNCATE never does"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these are ACID properties? (Select all that apply)",
+    "options": ["Atomicity", "Consistency", "Isolation", "Fragmentation"],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which keyword is used when a class agrees to follow an interface?",
+    "options": ["extends", "implements", "inherits", "package"],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "A graph is made of:",
+    "options": [
+      "Only sorted arrays",
+      "Vertices and edges",
+      "Only database tables",
+      "Only stack frames"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "The ping command typically uses which protocol?",
+    "options": ["HTTP", "FTP", "ICMP", "SMTP"],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "COMMIT in a database transaction:",
+    "options": [
+      "Makes the transaction's changes permanent",
+      "Undoes the transaction",
+      "Deletes the database",
+      "Creates a new user"
+    ],
+    "correct": ["A"]
+  }
+]

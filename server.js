@@ -44,6 +44,8 @@ import interviewQuestionBankRouter from "./routes/interviewQuestionBankRoutes.js
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
 import onlineTestRouter from "./routes/onlineTestRoutes.js";
 import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
+import mockTestRouter from "./routes/mockTestRoutes.js";
+import mockTestAdminRouter from "./routes/mockTestAdminRoutes.js";
 import jobRouter from "./routes/jobRoutes.js";
 
 import "./services/passport.js";
@@ -136,7 +138,7 @@ if (process.env.NODE_ENV !== "test") {
       return next();
     }
     // Has its own per-user limiter; a whole college may share one NAT IP mid-test.
-    if (req.path.startsWith("/api/online-tests")) {
+    if (req.path.startsWith("/api/online-tests") || req.path.startsWith("/api/mock-tests")) {
       return next();
     }
     return globalLimiter(req, res, next);
@@ -193,6 +195,7 @@ app.use(routes.SUBMISSIONS, submissionRouter);
 app.use(routes.COMPANIES, companyRouter);
 app.use(routes.EXPERIENCES, experienceRouter);
 app.use(routes.ONLINE_TESTS_ADMIN, onlineTestAdminRouter);
+app.use(routes.MOCK_TESTS_ADMIN, mockTestAdminRouter);
 app.use(`${routes.ADMIN}/platform`, platformAdminRouter);
 app.use(`${routes.ADMIN}/platform`, companyResearchRouter);
 app.use(routes.ADMIN, adminRouter);
@@ -213,6 +216,7 @@ app.use(routes.BILLING, billingRouter);
 app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
 app.use(routes.ONLINE_TESTS, onlineTestRouter);
+app.use(routes.MOCK_TESTS, mockTestRouter);
 app.use(routes.JOBS, jobRouter);
 
 /**
@@ -222,6 +226,10 @@ app.use(routes.JOBS, jobRouter);
 if (process.env.NODE_ENV !== "test") {
   connectDB(config.MONGO_URI).then(async () => {
     await connectRedis().catch(() => {});
+    const { ensureMockTests } = await import("./services/mockTestService.js");
+    await ensureMockTests().catch((error) =>
+      console.error("[mock-tests] seed failed:", error?.message || error)
+    );
     const { loadRuntimeSecrets } = await import("./services/platformRuntimeSecrets.js");
     await loadRuntimeSecrets().catch((error) =>
       console.error("[runtime-secrets] load failed:", error?.message || error)

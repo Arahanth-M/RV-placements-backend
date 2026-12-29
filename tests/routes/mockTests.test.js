@@ -1,0 +1,199 @@
+import request from "supertest";
+import jwt from "jsonwebtoken";
+import app from "../../server.js";
+import { config } from "../../config/constants.js";
+import OnlineTestQuestion from "../../models/OnlineTestQuestion.js";
+import MockTestAttempt from "../../models/MockTestAttempt.js";
+import {
+  MOCK_TEST_CONSENT_VERSION,
+  ensureMockTests,
+  mockConsentItemsFor,
+} from "../../services/mockTestService.js";
+
+const ALL_CONSENT_IDS = mockConsentItemsFor({ maxViolations: 3 }).map((item) => item.id);
+
+function sign(claims) {
+  return jwt.sign(
+    {
+      _id: "507f1f77bcf86cd799439011",
+      role: "student",
+      isAdminSession: false,
+      ...claims,
+    },
+    config.JWT_SECRET,
+    { expiresIn: "1h" }
+  );
+}
+
+const adminCookie = `token=${sign({
+  userId: "owner-google",
+  email: "owner@gmail.com",
+  username: "Owner",
+  role: "admin",
+  isAdminSession: true,
+  isSuperAdmin: true,
+  adminScope: "platform",
+})}`;
+
+const studentCookie = (n) =>
+  `token=${sign({ userId: `student-${n}`, email: `student${n}@gmail.com`, username: `Student ${n}` })}`;
+
+const BASE = "/api/mock-tests";
+const ADMIN = "/api/admin/platform/mock-tests";
+
+async function seedBank(bankTag, count = 20) {
+  const docs = Array.from({ length: count }, (_, i) => ({
+    text: `${bankTag}-Q${i}`,
+    options: [
+      { id: "a", text: "A" },
+      { id: "b", text: "B" },
+      { id: "c", text: "C" },
+      { id: "d", text: "D" },
+    ],
+    correctOptionIds: i === 0 ? ["a", "c"] : ["b"],
+    bankTag,
+  }));
+  return OnlineTestQuestion.insertMany(docs);
+}
+
+function start(cookie, testId, overrides = {}) {
+  return request(app)
+    .post(`${BASE}/${testId}/start`)
+    .set("Cookie", [cookie])
+    .send({
+      name: "Student",
+      consentAccepted: true,
+      consentVersion: MOCK_TEST_CONSENT_VERSION,
+      consentItemIds: ALL_CONSENT_IDS,
+      ...overrides,
+    });
+}
+
+async function firstMock() {
+  await ensureMockTests();
+  const { body } = await request(app).get(BASE).set("Cookie", [studentCookie(1)]).expect(200);
+  return body.tests[0];
+}
+
+describe("mock tests", () => {
+  it("lists the three seeded mocks and keeps them off the hiring-test list", async () => {
+    const { body } = await request(app).get(BASE).set("Cookie", [studentCookie(1)]).expect(200);
+    expect(body.tests.map((t) => t.slug)).toEqual(["mock-cs-1", "mock-cs-2", "mock-cs-3"]);
+    expect(body.tests.every((t) => t.questionCount === 10 && t.durationMinutes === 15)).toBe(true);
+    expect(body.tests.every((t) => t.ready === false)).toBe(true);
+
+    const hiring = await request(app).get("/api/online-tests").set("Cookie", [studentCookie(1)]).expect(200);
+    expect(hiring.body.tests).toEqual([]);
+  });
+
+  it("blocks students and campus admins from admin routes", async () => {
+    await request(app).get(`${ADMIN}/tests`).set("Cookie", [studentCookie(1)]).expect(403);
+    const campus = `token=${sign({
+      userId: "campus-admin",
+      email: "placement@rvce.edu.in",
+      role: "admin",
+      isAdminSession: true,
+      adminScope: "campus",
+    })}`;
+    await request(app).get(`${ADMIN}/tests`).set("Cookie", [campus]).expect(403);
+  });
+
+  it("refuses to start until the bank has 20 questions, then picks 10 at random", async () => {
+    await seedBank("mock-cs-1", 19);
+    const mock = await firstMock();
+    const blocked = await start(studentCookie(1), mock.id).expect(409);
+    expect(blocked.body.code).toBe("TEST_INCOMPLETE");
+
+    await seedBank("mock-cs-1", 1);
+    await start(studentCookie(1), mock.id, { consentAccepted: false }).expect(400);
+    await start(studentCookie(1), mock.id, { name: "" }).expect(400);
+    await start(studentCookie(1), mock.id).expect(201);
+    await start(studentCookie(1), mock.id).expect(200);
+
+    const view = await request(app)
+      .get(`${BASE}/${mock.id}/attempt`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(view.body.attempt.questions).toHaveLength(10);
+    expect(JSON.stringify(view.body)).not.toMatch(/correctOptionIds|score/);
+    const saved = await MockTestAttempt.findOne({ userId: "student-1" }).lean();
+    expect(saved.questionOrder).toHaveLength(10);
+    expect(saved.totalQuestions).toBe(10);
+  });
+
+  it("gives each student their own 10-question draw and scores after submit", async () => {
+    await seedBank("mock-cs-1", 20);
+    const mock = await firstMock();
+    await start(studentCookie(1), mock.id).expect(201);
+    await start(studentCookie(2), mock.id).expect(201);
+
+    const a = await MockTestAttempt.findOne({ userId: "student-1" }).lean();
+    const b = await MockTestAttempt.findOne({ userId: "student-2" }).lean();
+    const idsA = a.questionOrder.map((q) => String(q.questionId)).sort();
+    const idsB = b.questionOrder.map((q) => String(q.questionId)).sort();
+    expect(new Set(idsA).size).toBe(10);
+    expect(new Set(idsB).size).toBe(10);
+    const bankIds = new Set(
+      (await OnlineTestQuestion.find({ bankTag: "mock-cs-1" }).select({ _id: 1 }).lean()).map((q) =>
+        String(q._id)
+      )
+    );
+    expect(idsA.every((id) => bankIds.has(id))).toBe(true);
+    expect(idsB.every((id) => bankIds.has(id))).toBe(true);
+
+    const view = await request(app)
+      .get(`${BASE}/${mock.id}/attempt`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    for (const question of view.body.attempt.questions) {
+      await request(app)
+        .put(`${BASE}/${mock.id}/attempt/answers/${question.questionId}`)
+        .set("Cookie", [studentCookie(1)])
+        .send({ selectedOptionIds: question.multipleCorrect ? ["a", "c"] : ["b"] })
+        .expect(200);
+    }
+
+    const submit = await request(app)
+      .post(`${BASE}/${mock.id}/attempt/submit`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(submit.body.score).toBe(10);
+    expect(submit.body.totalQuestions).toBe(10);
+
+    const review = await request(app)
+      .get(`${BASE}/${mock.id}/attempt`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(review.body.attempt.score).toBe(submit.body.score);
+    expect(review.body.attempt.review).toHaveLength(10);
+    expect(review.body.attempt.review[0].correctOptionIds.length).toBeGreaterThan(0);
+
+    const again = await start(studentCookie(1), mock.id).expect(409);
+    expect(again.body.code).toBe("ALREADY_SUBMITTED");
+  });
+
+  it("lets admins see mock results without shortlist actions", async () => {
+    await seedBank("mock-cs-1", 20);
+    const mock = await firstMock();
+    await start(studentCookie(3), mock.id).expect(201);
+    await request(app).post(`${BASE}/${mock.id}/attempt/submit`).set("Cookie", [studentCookie(3)]).expect(200);
+
+    const list = await request(app).get(`${ADMIN}/tests`).set("Cookie", [adminCookie]).expect(200);
+    expect(list.body.tests).toHaveLength(3);
+    expect(list.body.tests[0].ready).toBe(true);
+
+    const { body } = await request(app)
+      .get(`${ADMIN}/tests/${mock.id}/results`)
+      .set("Cookie", [adminCookie])
+      .expect(200);
+    expect(body.results).toHaveLength(1);
+    expect(body.results[0].email).toBe("student3@gmail.com");
+    expect(body.results[0].isShortlisted).toBeUndefined();
+
+    const detail = await request(app)
+      .get(`${ADMIN}/tests/${mock.id}/attempts/${body.results[0].attemptId}`)
+      .set("Cookie", [adminCookie])
+      .expect(200);
+    expect(detail.body.attempt.breakdown).toHaveLength(10);
+  });
+});

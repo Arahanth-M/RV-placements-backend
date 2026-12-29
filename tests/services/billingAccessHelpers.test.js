@@ -11,12 +11,13 @@ describe("billing access helpers", () => {
     expect(hasCategoryAccess({ allCards: true, categories: {} }, "fintech")).toBe(true);
   });
 
-  it("requires the matching category when all-cards is off", () => {
+  it("unlocks every category for an active one-category purchase", () => {
     const now = new Date();
     const later = new Date(now.getTime() + 86400000);
     const summary = summarizeEntitlements(
       [
         {
+          planId: PLAN_IDS.CATEGORY,
           grants: { allCards: false, mocks: false, prepPath: false },
           categoryId: "fintech",
           expiresAt: later,
@@ -24,8 +25,9 @@ describe("billing access helpers", () => {
       ],
       now
     );
+    expect(summary.allCards).toBe(true);
     expect(hasCategoryAccess(summary, "fintech")).toBe(true);
-    expect(hasCategoryAccess(summary, "product")).toBe(false);
+    expect(hasCategoryAccess(summary, "product")).toBe(true);
   });
 
   it("treats an active PrepPath or mocks entitlement as covering all company cards", () => {
@@ -49,8 +51,7 @@ describe("billing access helpers", () => {
     expect(
       alreadyOwnsPlan(
         { allCards: true, mocks: true, prepPath: false, categories: {} },
-        PLAN_IDS.CATEGORY,
-        "fintech"
+        PLAN_IDS.CATEGORY
       )
     ).toBe(true);
     expect(
@@ -125,6 +126,7 @@ describe("billing access helpers", () => {
     const categorySummary = summarizeEntitlements(
       [
         {
+          planId: PLAN_IDS.CATEGORY,
           grants: { allCards: false, mocks: false, prepPath: false },
           categoryId: "fintech",
           expiresAt: later,

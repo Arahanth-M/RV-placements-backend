@@ -33,18 +33,18 @@ export const PLAN_IDS = Object.freeze({
 export const BILLING_PLANS = Object.freeze({
   [PLAN_IDS.CATEGORY]: {
     id: PLAN_IDS.CATEGORY,
-    name: "Unlock one category",
+    name: "Unlock all company cards",
     description:
-      "Company-card details for every company in one category, plus unlimited behavioural coach (up to 3 questions per hour). No AI mocks, PrepPath, or peer sessions.",
-    priceInr: 199,
+      "Full details for every company in every category, plus unlimited behavioural coach (up to 3 questions per hour). No AI mocks, PrepPath, or peer sessions.",
+    priceInr: 249,
     durationMonths: BILLING_DURATION_MONTHS,
-    requiresCategory: true,
+    requiresCategory: false,
     catalog: true,
     grants: {
-      allCards: false,
+      allCards: true,
       mocks: false,
       prepPath: false,
-      category: true,
+      category: false,
       behavioralCoach: true,
       peerSessions: false,
     },
@@ -138,7 +138,7 @@ export const BILLING_PLANS = Object.freeze({
 
 /**
  * Legacy upgrade-credit map (unused — checkout always charges full catalog
- * list price + GST: 199 / 399 / 599). Kept so older notes/docs stay readable.
+ * list price + GST: 249 / 399 / 599). Kept so older notes/docs stay readable.
  */
 export const PLAN_UPGRADE_OVERLAP = Object.freeze({
   [PLAN_IDS.ALL_PREMIUM]: [

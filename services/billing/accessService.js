@@ -407,7 +407,7 @@ export async function evaluateCompanyCardAccess({ userId, companyId, user, now =
     error: createPaywallError({
       feature: PAYWALL_FEATURES.COMPANY_DETAIL,
       message:
-        "Unlock this category, or a plan that includes all company cards. The first card in each category stays free.",
+        "Unlock all company cards. The first card in each category stays free.",
       suggestedPlans: [
         PLAN_IDS.CATEGORY,
         PLAN_IDS.PREP_PATH,
@@ -471,8 +471,8 @@ export async function evaluatePrepPathAccess({ userId, companyId, user, now = ne
       error: createPaywallError({
         feature: PAYWALL_FEATURES.COMPANY_DETAIL,
         message: prepOwned
-          ? "Your PrepPath subscription is active. Unlock this company (or its category) to generate a plan for it. The first card in each category stays free."
-          : "Unlock this category, or PrepPath (that plan includes all company cards). The first card in each category stays free.",
+          ? "Your PrepPath subscription is active. Unlock all company cards to generate a plan for this company. The first card in each category stays free."
+          : "Unlock all company cards, or PrepPath (that plan includes every company). The first card in each category stays free.",
         suggestedPlans: [PLAN_IDS.CATEGORY, PLAN_IDS.PREP_PATH, PLAN_IDS.ALL_PREMIUM],
         categoryId: card.company?.categoryId || card.error?.categoryId || "",
       }),
@@ -524,7 +524,7 @@ export function alreadyOwnsPlan(summary, planId, categoryId = "") {
   if (id === PLAN_IDS.PREP_PATH) return Boolean(summary.prepPath);
   if (id === PLAN_IDS.MOCKS_PREP) return Boolean(summary.mocks && summary.prepPath);
   if (id === PLAN_IDS.CATEGORY) {
-    return hasCategoryAccess(summary, categoryId);
+    return Boolean(summary.allCards);
   }
   return false;
 }
@@ -627,7 +627,7 @@ export async function evaluateBehavioralCoachAccess({ userId, user, now = new Da
   const error = createPaywallError({
     feature: PAYWALL_FEATURES.BEHAVIORAL_COACH,
     message:
-      "Your free behavioural coach question has been used. Unlock one company category (or a higher plan) for unlimited coach practice.",
+      "Your free behavioural coach question has been used. Unlock all company cards (or a higher plan) for unlimited coach practice.",
     suggestedPlans: [PLAN_IDS.CATEGORY, PLAN_IDS.ALL_PREMIUM],
   });
   return {

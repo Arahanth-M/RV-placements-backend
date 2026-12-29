@@ -36,6 +36,8 @@ import practiceChallengeRouter from "./routes/practiceChallengeRoutes.js";
 import driveCalendarRouter from "./routes/driveCalendarRoutes.js";
 import onlineTestRouter from "./routes/onlineTestRoutes.js";
 import onlineTestAdminRouter from "./routes/onlineTestAdminRoutes.js";
+import mockTestRouter from "./routes/mockTestRoutes.js";
+import mockTestAdminRouter from "./routes/mockTestAdminRoutes.js";
 import jobRouter from "./routes/jobRoutes.js";
 import { createHealthHandler } from "./server/healthHandler.js";
 
@@ -51,6 +53,7 @@ app.use(routes.SUBMISSIONS, submissionRouter);
 app.use(routes.COMPANIES, companyRouter);
 app.use(routes.EXPERIENCES, experienceRouter);
 app.use(routes.ONLINE_TESTS_ADMIN, onlineTestAdminRouter);
+app.use(routes.MOCK_TESTS_ADMIN, mockTestAdminRouter);
 app.use(`${routes.ADMIN}/platform`, platformAdminRouter);
 app.use(`${routes.ADMIN}/platform`, companyResearchRouter);
 app.use(routes.ADMIN, adminRouter);
@@ -70,11 +73,16 @@ app.use(routes.INTERVIEW_QUESTION_BANK, interviewQuestionBankRouter);
 app.use(routes.PRACTICE_CHALLENGES_LEGACY, practiceChallengeRouter);
 app.use(routes.DRIVE_CALENDAR, driveCalendarRouter);
 app.use(routes.ONLINE_TESTS, onlineTestRouter);
+app.use(routes.MOCK_TESTS, mockTestRouter);
 app.use(routes.JOBS, jobRouter);
 
 if (process.env.NODE_ENV !== "test") {
   connectDB(config.MONGO_URI).then(async () => {
     await connectRedis().catch(() => {});
+    const { ensureMockTests } = await import("./services/mockTestService.js");
+    await ensureMockTests().catch((error) =>
+      console.error("[mock-tests] seed failed:", error?.message || error)
+    );
     const { loadRuntimeSecrets } = await import("./services/platformRuntimeSecrets.js");
     await loadRuntimeSecrets().catch((error) =>
       console.error("[runtime-secrets] load failed:", error?.message || error)

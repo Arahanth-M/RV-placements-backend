@@ -43,12 +43,26 @@ export function summarizeEntitlements(rows, now = new Date()) {
       row.expiresAt = new Date(row.expiresAt);
     }
     if (!row.expiresAt || row.expiresAt <= now) continue;
-    if (row.grants?.allCards || row.grants?.mocks || row.grants?.prepPath) {
+    // Current ₹249 plan, and older one-category purchases, unlock every company
+    // for the rest of that entitlement's term.
+    const unlocksAllCards =
+      row.grants?.allCards ||
+      row.grants?.mocks ||
+      row.grants?.prepPath ||
+      row.planId === PLAN_IDS.CATEGORY ||
+      Boolean(String(row.categoryId || "").trim());
+    if (unlocksAllCards) {
       allCardsUntil = later(allCardsUntil, row.expiresAt);
     }
     if (row.grants?.mocks) mocksUntil = later(mocksUntil, row.expiresAt);
     if (row.grants?.prepPath) prepPathUntil = later(prepPathUntil, row.expiresAt);
-    if (row.grants?.behavioralCoach || row.grants?.allCards || row.grants?.mocks || row.grants?.prepPath) {
+    if (
+      row.grants?.behavioralCoach ||
+      row.grants?.allCards ||
+      row.grants?.mocks ||
+      row.grants?.prepPath ||
+      unlocksAllCards
+    ) {
       behavioralCoachUntil = later(behavioralCoachUntil, row.expiresAt);
     }
     // Explicit grant, or legacy All premium purchases before peerSessions existed on grants.
@@ -58,8 +72,6 @@ export function summarizeEntitlements(rows, now = new Date()) {
     const categoryId = String(row.categoryId || "").trim();
     if (categoryId) {
       categories[categoryId] = later(categories[categoryId] || null, row.expiresAt);
-      // Category unlocks also include unlimited behavioural coach (incl. older ₹199 purchases).
-      behavioralCoachUntil = later(behavioralCoachUntil, row.expiresAt);
     }
   }
 

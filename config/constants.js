@@ -107,6 +107,8 @@ export const routes = {
   DRIVE_CALENDAR: '/api/drive-calendar',
   ONLINE_TESTS: '/api/online-tests',
   ONLINE_TESTS_ADMIN: '/api/admin/platform/online-tests',
+  MOCK_TESTS: '/api/mock-tests',
+  MOCK_TESTS_ADMIN: '/api/admin/platform/mock-tests',
   RESUME: '/api/resume',
   PREP_PATH: '/api/prep-path',
   DAU: '/api/dau',

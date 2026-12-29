@@ -6,7 +6,7 @@ import {
 
 /**
  * Catalog list price + 18% GST. No upgrade credits — every purchase is charged
- * at the published base (199 / 399 / 599) plus GST.
+ * at the published base (249 / 399 / 599) plus GST.
  * @param {string} planId
  * @param {Array<{ planId: string, categoryId?: string }>} [_activeEntitlements]
  * @param {{ categoryId?: string }} [opts]

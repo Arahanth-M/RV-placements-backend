@@ -43,6 +43,10 @@ import {
   listMyQuestionReports,
   undoMyQuestionReport,
 } from "../services/questionReportService.js";
+import {
+  attachMyInterviewProgress,
+  setInterviewQuestionDone,
+} from "../services/companyInterviewProgressService.js";
 import { listPlatformListedCompaniesForGeneral } from "../services/createPlatformCompanyService.js";
 import {
   getCompanyPlatformDetailById,
@@ -578,7 +582,8 @@ companyRouter.get("/:id", authJWT, async (req, res) => {
         { ...platformPayload, isTeaser: access?.isTeaser === true },
         req
       );
-      return res.json(await attachMyQuestionReports(platformDetail, req.user?.email));
+      const withReports = await attachMyQuestionReports(platformDetail, req.user?.email);
+      return res.json(await attachMyInterviewProgress(withReports, req.user));
     }
 
     const AuthUserModel = getAuthUserModel(req);
@@ -867,6 +872,31 @@ companyRouter.post("/:id/interview-experiences/like", authJWT, async (req, res) 
       console.error("❌ Error liking interview experience:", error);
     }
     return res.status(status).json({ error: error?.message || "Error updating like" });
+  }
+});
+
+/** /general students mark an interview question done. Writes only personal progress. */
+companyRouter.put("/:id/interview-progress", authJWT, async (req, res) => {
+  try {
+    const progress = await setInterviewQuestionDone({
+      user: req.user,
+      companyId: req.params.id,
+      questionId: req.body?.questionId,
+      done: req.body?.done !== false,
+    });
+    return res.json(progress);
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) {
+      console.error("❌ Error saving interview progress:", error);
+    }
+    if (status === 402 && error?.paywall) {
+      return res.status(402).json(error.paywall);
+    }
+    return res.status(status).json({
+      error: error?.message || "Could not save progress",
+      ...(error?.code ? { code: error.code } : {}),
+    });
   }
 });
 

@@ -7,10 +7,11 @@ import {
 } from "../../config/billingPlans.js";
 
 describe("quotePlanPurchase", () => {
-  it("charges category list price plus 18% GST", () => {
-    const quote = quotePlanPurchase(PLAN_IDS.CATEGORY, [], { categoryId: "fintech" });
-    const tax = applyGstOnInr(199);
-    expect(quote.listPriceInr).toBe(199);
+  it("charges the all-cards list price plus 18% GST", () => {
+    const quote = quotePlanPurchase(PLAN_IDS.CATEGORY, []);
+    const tax = applyGstOnInr(249);
+    expect(quote.listPriceInr).toBe(249);
+    expect(quote.categoryId).toBe("");
     expect(quote.creditInr).toBe(0);
     expect(quote.baseInr).toBe(tax.baseInr);
     expect(quote.gstInr).toBe(tax.gstInr);
@@ -41,8 +42,10 @@ describe("quotePlanPurchase", () => {
     expect(quote.payableInr).toBe(tax.totalInr);
   });
 
-  it("requires a category for the category SKU", () => {
-    expect(() => quotePlanPurchase(PLAN_IDS.CATEGORY, [])).toThrow(/category/i);
+  it("quotes the all-cards SKU without a category", () => {
+    const quote = quotePlanPurchase(PLAN_IDS.CATEGORY, []);
+    expect(quote.planId).toBe(PLAN_IDS.CATEGORY);
+    expect(quote.payableInr).toBe(applyGstOnInr(249).totalInr);
   });
 });
 
@@ -59,7 +62,7 @@ describe("applyGstOnInr", () => {
   });
 
   it("rounds catalog plan totals to whole rupees", () => {
-    expect(applyGstOnInr(199).totalInr).toBe(235);
+    expect(applyGstOnInr(249).totalInr).toBe(294);
     expect(applyGstOnInr(399).totalInr).toBe(471);
     expect(applyGstOnInr(599).totalInr).toBe(707);
   });
@@ -69,12 +72,12 @@ describe("formatGstCheckoutDescription", () => {
   it("builds a Razorpay description with base and GST split", () => {
     expect(
       formatGstCheckoutDescription({
-        planName: "Unlock one category",
-        baseInr: 199,
-        gstInr: 36,
-        totalInr: 235,
+        planName: "Unlock all company cards",
+        baseInr: 249,
+        gstInr: 45,
+        totalInr: 294,
       })
-    ).toBe("Unlock one category: Base ₹199 + GST 18% ₹36 = ₹235");
+    ).toBe("Unlock all company cards: Base ₹249 + GST 18% ₹45 = ₹294");
   });
 });
 
@@ -84,6 +87,10 @@ describe("listBillingPlans", () => {
     expect(plans.map((plan) => plan.id).sort()).toEqual(
       ["all_premium", "category", "mocks", "prep_path"].sort()
     );
+    const category = plans.find((plan) => plan.id === "category");
+    expect(category.priceInr).toBe(249);
+    expect(category.requiresCategory).toBe(false);
+    expect(category.grants.allCards).toBe(true);
     for (const plan of plans) {
       expect(plan.gstRate).toBe(0.18);
       expect(plan.totalInr).toBe(applyGstOnInr(plan.priceInr).totalInr);
