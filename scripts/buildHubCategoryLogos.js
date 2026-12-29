@@ -3,7 +3,7 @@
  *
  * Reads RV-placements-frontend/src/assets/company-logos/hub/hubLogos.json
  * ({ [categoryId]: [{ name, domain, file }] }), downloads each logo once through
- * the site's /api/logo proxy, and writes 144×144 WebP files next to the manifest.
+ * the site's /api/logo proxy, and writes 256×256 WebP files next to the manifest.
  *
  * Usage (from RV-placements-backend):
  *   node scripts/buildHubCategoryLogos.js [--base https://onestopplacementprep.in] [--force]
@@ -19,7 +19,7 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HUB_DIR = path.resolve(__dirname, "../../RV-placements-frontend/src/assets/company-logos/hub");
 const MANIFEST = path.join(HUB_DIR, "hubLogos.json");
-const SIZE = 144;
+const SIZE = 256;
 
 function argValue(name, fallback) {
   const index = process.argv.indexOf(name);
@@ -39,7 +39,7 @@ async function fetchLogo(domain) {
 async function toWebp(input, outFile) {
   await sharp(input)
     .resize(SIZE, SIZE, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 1 } })
-    .webp({ quality: 82, effort: 6 })
+    .webp({ quality: 88, effort: 6 })
     .toFile(outFile);
 }
 

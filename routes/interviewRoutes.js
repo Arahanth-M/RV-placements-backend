@@ -2241,6 +2241,12 @@ router.post("/continue/:sessionId", async (req, res) => {
       sessionId: String(resumed._id),
       companyId: resumed.companyId ? String(resumed.companyId) : null,
       contentScope: resumed.contentScope || "",
+      roundsPlan: resumed.roundsPlan || [],
+      roundsDetails: resumed.roundsDetails || [],
+      difficultyLevel:
+        resumed.rounds?.[roundIndexFromCurrentRound(resumed)]?.difficulty ||
+        resumed.difficultyLevel ||
+        "",
       message: "Interview ready to continue",
     });
   } catch (error) {

@@ -1,12 +1,12 @@
 import mongoose from "mongoose";
 
-export const MOCK_TEST_BANK_SIZE = 20;
-export const MOCK_TEST_QUESTIONS_PER_ATTEMPT = 10;
-export const MOCK_TEST_DURATION_MINUTES = 15;
+export const MOCK_TEST_BANK_SIZE = 40;
+export const MOCK_TEST_QUESTIONS_PER_ATTEMPT = 30;
+export const MOCK_TEST_DURATION_MINUTES = 45;
 export const MOCK_TEST_DEFAULT_MAX_VIOLATIONS = 3;
 export const MOCK_TEST_STATUSES = ["published", "archived"];
 
-/** Fixed CS mock tests. Students always see these three; they are not created from the hiring-test form. */
+/** Fixed CS mock tests. Students always see these five; they are not created from the hiring-test form. */
 const mockTestSchema = new mongoose.Schema(
   {
     slug: { type: String, required: true, trim: true, lowercase: true, unique: true, maxlength: 40 },

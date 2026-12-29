@@ -1,6 +1,6 @@
 /**
  * Fixed CS mock tests for /general Student Corner. Each student gets a random
- * 10 questions from that mock's 20-question bank, may attempt once, and sees
+ * 30 questions from that mock's 40-question bank, may attempt once, and sees
  * score + review after submit.
  *
  * Reuses online_test_questions. Attempts live in mock_test_attempts.
@@ -40,6 +40,20 @@ export const SEEDED_MOCK_TESTS = [
     description: "",
     bankTag: "mock-cs-3",
     sortOrder: 3,
+  },
+  {
+    slug: "mock-cs-4",
+    title: "Mock Test 4",
+    description: "",
+    bankTag: "mock-cs-4",
+    sortOrder: 4,
+  },
+  {
+    slug: "mock-cs-5",
+    title: "Mock Test 5",
+    description: "",
+    bankTag: "mock-cs-5",
+    sortOrder: 5,
   },
 ];
 
@@ -115,37 +129,54 @@ function sameIdSet(a = [], b = []) {
   return b.every((id) => set.has(id));
 }
 
+const SEEDED_SLUGS = new Set(SEEDED_MOCK_TESTS.map((seed) => seed.slug));
+
+// Fixed mocks take their sizing from code, so documents stored with older
+// values pick up the current settings without being rewritten.
 function questionsPerAttempt(test) {
+  if (SEEDED_SLUGS.has(test.slug)) return MOCK_TEST_QUESTIONS_PER_ATTEMPT;
   return test.questionsPerAttempt || MOCK_TEST_QUESTIONS_PER_ATTEMPT;
 }
 
 function requiredBankSize(test) {
+  if (SEEDED_SLUGS.has(test.slug)) return MOCK_TEST_BANK_SIZE;
   return test.bankSize || MOCK_TEST_BANK_SIZE;
 }
 
-/** Upsert the three fixed mocks. Safe to call on every list/start. */
+function durationMinutes(test) {
+  if (SEEDED_SLUGS.has(test.slug)) return MOCK_TEST_DURATION_MINUTES;
+  return test.durationMinutes || MOCK_TEST_DURATION_MINUTES;
+}
+
+/** Insert any missing fixed mocks. Existing documents are never modified. */
 export async function ensureMockTests() {
+  const existing = await MockTest.find({ slug: { $in: [...SEEDED_SLUGS] } })
+    .select({ slug: 1 })
+    .lean();
+  const present = new Set(existing.map((doc) => doc.slug));
   for (const seed of SEEDED_MOCK_TESTS) {
-    await MockTest.updateOne(
-      { slug: seed.slug },
-      {
-        $setOnInsert: {
-          slug: seed.slug,
-          durationMinutes: MOCK_TEST_DURATION_MINUTES,
-          questionsPerAttempt: MOCK_TEST_QUESTIONS_PER_ATTEMPT,
-          bankSize: MOCK_TEST_BANK_SIZE,
-          maxViolations: MOCK_TEST_DEFAULT_MAX_VIOLATIONS,
-          status: "published",
+    if (present.has(seed.slug)) continue;
+    const now = new Date();
+    try {
+      await MockTest.updateOne(
+        { slug: seed.slug },
+        {
+          $setOnInsert: {
+            ...seed,
+            durationMinutes: MOCK_TEST_DURATION_MINUTES,
+            questionsPerAttempt: MOCK_TEST_QUESTIONS_PER_ATTEMPT,
+            bankSize: MOCK_TEST_BANK_SIZE,
+            maxViolations: MOCK_TEST_DEFAULT_MAX_VIOLATIONS,
+            status: "published",
+            createdAt: now,
+            updatedAt: now,
+          },
         },
-        $set: {
-          title: seed.title,
-          description: seed.description,
-          bankTag: seed.bankTag,
-          sortOrder: seed.sortOrder,
-        },
-      },
-      { upsert: true }
-    );
+        { upsert: true, timestamps: false }
+      );
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+    }
   }
 }
 
@@ -260,7 +291,7 @@ function studentMockCard(test, attempt, count) {
     slug: test.slug,
     title: test.title,
     description: test.description || "",
-    durationMinutes: test.durationMinutes,
+    durationMinutes: durationMinutes(test),
     questionCount: questionsPerAttempt(test),
     bankSize: needed,
     maxViolations: test.maxViolations,
@@ -371,7 +402,7 @@ export async function startMockAttempt(user, testId, body = {}, meta = {}) {
         items: mockConsentItemsFor(test).map((item) => ({ ...item, accepted: true })),
       },
       startedAt: now,
-      deadlineAt: new Date(now.getTime() + test.durationMinutes * 60 * 1000),
+      deadlineAt: new Date(now.getTime() + durationMinutes(test) * 60 * 1000),
       questionOrder: order,
       answers: order.map((q) => ({ questionId: q.questionId })),
       totalQuestions: order.length,
@@ -627,7 +658,7 @@ function adminMockRow(test, counts = {}, bank = 0) {
     title: test.title,
     description: test.description || "",
     bankTag: test.bankTag,
-    durationMinutes: test.durationMinutes,
+    durationMinutes: durationMinutes(test),
     questionCount: questionsPerAttempt(test),
     bankSize: requiredBankSize(test),
     bankCount: bank,

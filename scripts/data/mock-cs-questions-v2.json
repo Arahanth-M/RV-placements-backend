@@ -1,0 +1,1542 @@
+[
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is the core part of an operating system that manages hardware and system resources called?",
+    "options": [
+      "Kernel",
+      "Shell",
+      "Compiler",
+      "Linker"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is a process in an operating system?",
+    "options": [
+      "A folder in the file system",
+      "A program that is currently in execution",
+      "A source code file stored on disk",
+      "A hardware interrupt line"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which CPU scheduling algorithm gives each ready process a fixed time slice in turn?",
+    "options": [
+      "Shortest Job First",
+      "Non-preemptive priority scheduling",
+      "Round Robin",
+      "First Come First Served"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is a deadlock in an operating system?",
+    "options": [
+      "A process finishing before its deadline",
+      "The CPU running at full utilisation",
+      "A file being opened in read-only mode",
+      "Two or more processes waiting forever for resources held by each other"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is a page fault?",
+    "options": [
+      "A hardware failure of a RAM chip",
+      "A syntax error in a program",
+      "An overflow of the CPU cache",
+      "An access to a page that is not currently in main memory"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these are functions of an operating system? (Select all that apply)",
+    "options": [
+      "Memory management",
+      "Process scheduling",
+      "File management",
+      "Designing a website layout"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is the decimal value of the binary number 1011?",
+    "options": [
+      "10",
+      "11",
+      "13",
+      "9"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which part of the CPU performs arithmetic and logical operations?",
+    "options": [
+      "Program counter",
+      "Memory address register",
+      "ALU",
+      "Control unit"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What is the time complexity of accessing an array element by its index?",
+    "options": [
+      "O(log n)",
+      "O(n^2)",
+      "O(1)",
+      "O(n)"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these normally lose their contents when power is switched off? (Select all that apply)",
+    "options": [
+      "SRAM",
+      "ROM",
+      "SSD",
+      "DRAM"
+    ],
+    "correct": ["A", "D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which SQL keyword removes duplicate rows from a query result?",
+    "options": [
+      "DISTINCT",
+      "UNIQUE",
+      "ORDER BY",
+      "LIMIT"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which SQL command is used to add a new column to an existing table?",
+    "options": [
+      "DROP TABLE",
+      "ALTER TABLE",
+      "UPDATE",
+      "INSERT"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "In the relational model, what is a single row of a table called?",
+    "options": [
+      "Schema",
+      "Tuple",
+      "Attribute",
+      "Domain"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these are SQL aggregate functions? (Select all that apply)",
+    "options": [
+      "AVG",
+      "LIKE",
+      "COUNT",
+      "SUM"
+    ],
+    "correct": ["A", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What does ARP (Address Resolution Protocol) do?",
+    "options": [
+      "Assigns domain names to websites",
+      "Encrypts web traffic",
+      "Transfers files between servers",
+      "Finds the MAC address for a known IPv4 address"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "How many bits long is an IPv6 address?",
+    "options": [
+      "128",
+      "64",
+      "48",
+      "256"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which network topology connects every device to one central hub or switch?",
+    "options": [
+      "Star",
+      "Bus",
+      "Ring",
+      "Mesh"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which Java keyword is used inside a subclass to call its parent class's constructor?",
+    "options": [
+      "base",
+      "super",
+      "this",
+      "parent"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "What effect does the final keyword have on a Java class?",
+    "options": [
+      "The class must have only static methods",
+      "The class is loaded only once per thread",
+      "The class cannot be extended",
+      "The class cannot be instantiated"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-1",
+    "text": "Which of these are access modifiers in Java? (Select all that apply)",
+    "options": [
+      "protected",
+      "private",
+      "static",
+      "public"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What is a context switch?",
+    "options": [
+      "Changing the language of the user interface",
+      "Moving a file between two folders",
+      "Switching from one user account to another",
+      "Saving the state of one process and loading the state of another"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What is the main purpose of virtual memory?",
+    "options": [
+      "To let programs use more memory than the physical RAM available",
+      "To increase the clock speed of the CPU",
+      "To store the BIOS permanently",
+      "To replace the file system"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which algorithm is used for deadlock avoidance?",
+    "options": [
+      "LRU",
+      "Banker's algorithm",
+      "Dijkstra's algorithm",
+      "Round Robin"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What do threads of the same process share?",
+    "options": [
+      "The same stack",
+      "The same register values",
+      "The process's code and heap memory",
+      "The same program counter"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which CPU scheduling algorithm runs the ready process with the smallest burst time next?",
+    "options": [
+      "Round Robin",
+      "Last Come First Served",
+      "Shortest Job First",
+      "First Come First Served"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these are necessary conditions for a deadlock? (Select all that apply)",
+    "options": [
+      "Hold and wait",
+      "Circular wait",
+      "Preemption of resources",
+      "Mutual exclusion"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which logic gate outputs 1 only when both of its inputs are 1?",
+    "options": [
+      "AND",
+      "OR",
+      "XOR",
+      "NOR"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What is the worst-case time complexity of binary search on a sorted array of n elements?",
+    "options": [
+      "O(n log n)",
+      "O(log n)",
+      "O(n)",
+      "O(1)"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which data structure is best suited to check whether parentheses in an expression are balanced?",
+    "options": [
+      "Graph",
+      "Stack",
+      "Queue",
+      "Heap"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these sorting algorithms are stable in their standard form? (Select all that apply)",
+    "options": [
+      "Heap sort",
+      "Selection sort",
+      "Merge sort",
+      "Insertion sort"
+    ],
+    "correct": ["C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which SQL clause sorts the result of a query?",
+    "options": [
+      "GROUP BY",
+      "SORT",
+      "ARRANGE",
+      "ORDER BY"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What does ROLLBACK do in a transaction?",
+    "options": [
+      "Undoes the changes made by the transaction",
+      "Saves the changes permanently",
+      "Deletes the table",
+      "Creates a backup of the database"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which JOIN returns all rows from the left table and the matching rows from the right table?",
+    "options": [
+      "LEFT JOIN",
+      "INNER JOIN",
+      "RIGHT JOIN",
+      "CROSS JOIN"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which of these are DDL commands in SQL? (Select all that apply)",
+    "options": [
+      "UPDATE",
+      "CREATE",
+      "ALTER",
+      "DROP"
+    ],
+    "correct": ["B", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which protocol is mainly used to send email?",
+    "options": [
+      "SNMP",
+      "SSH",
+      "SMTP",
+      "FTP"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What does the HTTP status code 404 mean?",
+    "options": [
+      "The request succeeded",
+      "The server had an internal error",
+      "The resource moved permanently",
+      "The requested resource was not found"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What is the default port for SSH?",
+    "options": [
+      "21",
+      "25",
+      "110",
+      "22"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "What is the role of a destructor in C++?",
+    "options": [
+      "To clean up when an object is destroyed",
+      "To allocate memory for a new object",
+      "To copy one object into another",
+      "To overload an operator"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which kind of inheritance is shown by C extends B and B extends A?",
+    "options": [
+      "Hybrid",
+      "Multilevel",
+      "Hierarchical",
+      "Multiple"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-2",
+    "text": "Which statements about a final variable in Java are true? (Select all that apply)",
+    "options": [
+      "It is always shared by all objects",
+      "Its value changes with each method call",
+      "It can be assigned only once",
+      "It is often used to define constants"
+    ],
+    "correct": ["C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is a race condition?",
+    "options": [
+      "When a CPU runs faster than its rated speed",
+      "When a disk read finishes early",
+      "When the result depends on the timing of concurrent accesses to shared data",
+      "When two programs are compiled at the same time"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is thrashing in an operating system?",
+    "options": [
+      "Deleting temporary files automatically",
+      "Overheating of the processor",
+      "Running several threads in one process",
+      "Excessive paging that leaves little time for useful work"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which system call creates a new process in Unix?",
+    "options": [
+      "fork()",
+      "exec()",
+      "wait()",
+      "exit()"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is the critical section of a program?",
+    "options": [
+      "The last function that runs",
+      "The part of the code that accesses shared resources",
+      "The first instruction of main",
+      "The section that handles syntax errors"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is turnaround time for a process?",
+    "options": [
+      "The time taken for one context switch",
+      "The time from arrival to completion",
+      "The time spent waiting in the ready queue",
+      "The time until the first response"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these scheduling algorithms can take the CPU away from a running process? (Select all that apply)",
+    "options": [
+      "First Come First Served",
+      "Non-preemptive Shortest Job First",
+      "Round Robin",
+      "Shortest Remaining Time First"
+    ],
+    "correct": ["C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "How many bits are there in one byte?",
+    "options": [
+      "4",
+      "16",
+      "2",
+      "8"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which element is at the root of a min-heap?",
+    "options": [
+      "The smallest element",
+      "The largest element",
+      "The most recently inserted element",
+      "The median element"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What does a compiler do?",
+    "options": [
+      "Translates a whole source program into target code before execution",
+      "Executes source code one line at a time",
+      "Loads an executable into memory",
+      "Combines object files into one executable"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these are valid values in the hexadecimal system? (Select all that apply)",
+    "options": [
+      "2G",
+      "1F",
+      "A9",
+      "7C"
+    ],
+    "correct": ["B", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is a view in SQL?",
+    "options": [
+      "An index on a primary key",
+      "A backup file",
+      "A virtual table based on the result of a query",
+      "A physical copy of the whole database"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which normal form requires every attribute to hold atomic values?",
+    "options": [
+      "2NF",
+      "3NF",
+      "BCNF",
+      "1NF"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which ACID property guarantees that committed data survives a system crash?",
+    "options": [
+      "Atomicity",
+      "Isolation",
+      "Consistency",
+      "Durability"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these are NoSQL databases? (Select all that apply)",
+    "options": [
+      "MongoDB",
+      "Cassandra",
+      "Redis",
+      "PostgreSQL"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "In the OSI model, which layer handles data translation, encryption and compression?",
+    "options": [
+      "Physical",
+      "Presentation",
+      "Session",
+      "Transport"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is the main purpose of a firewall?",
+    "options": [
+      "To boost Wi-Fi signal strength",
+      "To compress files before sending",
+      "To filter network traffic based on security rules",
+      "To assign IP addresses"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which protocol is commonly used to transfer files between a client and a server?",
+    "options": [
+      "ARP",
+      "ICMP",
+      "FTP",
+      "SMTP"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What is the term for a class having more than one constructor with different parameter lists?",
+    "options": [
+      "Constructor overriding",
+      "Constructor inheritance",
+      "Constructor hiding",
+      "Constructor overloading"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "What kind of relationship does inheritance represent?",
+    "options": [
+      "Is-a",
+      "Has-a",
+      "Uses-a",
+      "Part-of"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-3",
+    "text": "Which of these are examples of compile-time polymorphism in C++? (Select all that apply)",
+    "options": [
+      "Dynamic dispatch through a base-class pointer",
+      "Function overloading",
+      "Operator overloading",
+      "Overriding a virtual function"
+    ],
+    "correct": ["B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the role of a system call?",
+    "options": [
+      "It compiles kernel code",
+      "It lets a user program request a service from the kernel",
+      "It lets one application call another's functions",
+      "It starts the BIOS"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which structure stores information about a process, such as its state and program counter?",
+    "options": [
+      "File Allocation Table",
+      "Interrupt vector",
+      "Process Control Block (PCB)",
+      "Page directory entry"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "A running process requests disk I/O and must wait for it. Which state does it move to?",
+    "options": [
+      "Ready",
+      "Terminated",
+      "New",
+      "Waiting (blocked)"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is a semaphore?",
+    "options": [
+      "A synchronization tool used to control access to shared resources",
+      "A type of CPU cache",
+      "A disk scheduling policy",
+      "A file compression format"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is internal fragmentation?",
+    "options": [
+      "Unused space inside an allocated memory block",
+      "Free memory scattered between allocated blocks",
+      "A file split across two disks",
+      "Loss of data in the cache"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which page replacement algorithm replaces the page that has not been used for the longest time?",
+    "options": [
+      "MRU",
+      "LRU",
+      "FIFO",
+      "Optimal"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is Belady's anomaly?",
+    "options": [
+      "Two processes waiting on each other",
+      "A deadlock caused by a single resource",
+      "More page frames causing more page faults with FIFO",
+      "A process never getting the CPU"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the Translation Lookaside Buffer (TLB) used for?",
+    "options": [
+      "Storing pending disk requests",
+      "Holding the ready queue",
+      "Buffering keyboard input",
+      "Caching recent virtual-to-physical address translations"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is a zombie process in Unix?",
+    "options": [
+      "A process whose parent has exited while it still runs",
+      "A process stuck in an infinite loop",
+      "A process waiting for I/O",
+      "A finished process whose entry remains until its parent reads its exit status"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What does fork() return to the child process on success?",
+    "options": [
+      "0",
+      "The parent's PID",
+      "The child's PID",
+      "-1"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the convoy effect in FCFS scheduling?",
+    "options": [
+      "Processes migrating between CPUs",
+      "Short processes waiting behind one long process",
+      "All processes finishing at the same time",
+      "High-priority processes being starved"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which technique prevents starvation in priority scheduling?",
+    "options": [
+      "Paging",
+      "Swapping",
+      "Aging",
+      "Spooling"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is spooling?",
+    "options": [
+      "Splitting a process into threads",
+      "Encrypting files on disk",
+      "Placing jobs in a buffer so a device such as a printer can process them in order",
+      "Copying RAM contents to disk"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the purpose of DMA (Direct Memory Access)?",
+    "options": [
+      "To give users direct access to kernel memory",
+      "To speed up arithmetic in the ALU",
+      "To increase disk capacity",
+      "To transfer data between an I/O device and memory without the CPU moving each byte"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which memory allocation strategy picks the smallest free block that is large enough?",
+    "options": [
+      "Best fit",
+      "First fit",
+      "Worst fit",
+      "Next fit"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is a hardware interrupt?",
+    "options": [
+      "A permanent halt of the system",
+      "A signal from a device that makes the CPU pause its current work to handle an event",
+      "A compiler warning",
+      "A type of file permission"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "In Unix, what does the permission 755 give the file owner?",
+    "options": [
+      "Write only",
+      "Read, write and execute",
+      "Read only",
+      "Read and execute only"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these are valid process states? (Select all that apply)",
+    "options": [
+      "Waiting",
+      "Compiled",
+      "Ready",
+      "Running"
+    ],
+    "correct": ["A", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these are ways of inter-process communication? (Select all that apply)",
+    "options": [
+      "Shared memory",
+      "Message queues",
+      "Register renaming",
+      "Pipes"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these are page replacement algorithms? (Select all that apply)",
+    "options": [
+      "FIFO",
+      "LRU",
+      "Optimal",
+      "SCAN"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the maximum number of nodes in a binary tree of height h, if a tree with only a root has height 0?",
+    "options": [
+      "2^(h+1) - 1",
+      "2^h",
+      "2h + 1",
+      "h^2"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which algorithm finds the shortest paths from one source in a weighted graph with non-negative edges?",
+    "options": [
+      "Binary search",
+      "Dijkstra's algorithm",
+      "Kruskal's algorithm",
+      "Prim's algorithm"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the worst-case time complexity of quicksort?",
+    "options": [
+      "O(n)",
+      "O(log n)",
+      "O(n^2)",
+      "O(n log n)"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which CPU register holds the address of the next instruction to execute?",
+    "options": [
+      "Accumulator",
+      "Instruction register",
+      "Stack pointer",
+      "Program counter"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these can be used to implement a queue that holds many elements? (Select all that apply)",
+    "options": [
+      "A linked list",
+      "Two stacks",
+      "A single integer variable",
+      "An array"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is a candidate key?",
+    "options": [
+      "A minimal set of attributes that uniquely identifies a row",
+      "Any attribute that can be NULL",
+      "A key that refers to another table",
+      "An attribute added only for sorting"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "In an ER diagram, which shape usually represents a relationship?",
+    "options": [
+      "Triangle",
+      "Diamond",
+      "Rectangle",
+      "Oval"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which SQL operator is used for pattern matching in a WHERE clause?",
+    "options": [
+      "BETWEEN",
+      "IS",
+      "LIKE",
+      "IN"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Table A has 4 rows and table B has 3 rows. How many rows does A CROSS JOIN B return?",
+    "options": [
+      "4",
+      "3",
+      "12",
+      "7"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these are transaction control (TCL) commands in SQL? (Select all that apply)",
+    "options": [
+      "ROLLBACK",
+      "SAVEPOINT",
+      "GRANT",
+      "COMMIT"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is the unit of data at the transport layer for TCP called?",
+    "options": [
+      "Segment",
+      "Frame",
+      "Bit",
+      "Datagram header"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What does NAT (Network Address Translation) mainly allow?",
+    "options": [
+      "Switches to learn MAC addresses",
+      "Several devices on a private network to share one public IP address",
+      "Domain names to be resolved faster",
+      "Files to be encrypted on disk"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these is a private IPv4 address?",
+    "options": [
+      "11.0.0.1",
+      "192.168.1.10",
+      "8.8.8.8",
+      "172.32.0.1"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "How many usable host addresses are there in a /24 IPv4 subnet?",
+    "options": [
+      "255",
+      "128",
+      "254",
+      "256"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these HTTP methods are idempotent by definition? (Select all that apply)",
+    "options": [
+      "PUT",
+      "DELETE",
+      "POST",
+      "GET"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which Java keyword is used to create an object?",
+    "options": [
+      "new",
+      "create",
+      "make",
+      "alloc"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "What is a copy constructor in C++?",
+    "options": [
+      "A constructor that creates an object from another object of the same class",
+      "A constructor with no parameters",
+      "A method that copies a file",
+      "A destructor called twice"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which design pattern ensures that a class has only one instance?",
+    "options": [
+      "Adapter",
+      "Singleton",
+      "Factory",
+      "Observer"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "In Java, which class is the root of the class hierarchy?",
+    "options": [
+      "Main",
+      "Root",
+      "Object",
+      "Class"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-4",
+    "text": "Which of these can access a protected member of a Java class? (Select all that apply)",
+    "options": [
+      "Subclasses in another package",
+      "The class itself",
+      "Unrelated classes in another package",
+      "Classes in the same package"
+    ],
+    "correct": ["A", "B", "D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is multiprogramming?",
+    "options": [
+      "Writing one program in several languages",
+      "Installing several operating systems",
+      "Running one program on several monitors",
+      "Keeping several programs in memory so the CPU can switch when one waits"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which scheduler selects a process from the ready queue to run on the CPU?",
+    "options": [
+      "Short-term scheduler",
+      "Long-term scheduler",
+      "Disk scheduler",
+      "Job spooler"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the waiting time of a process?",
+    "options": [
+      "The time taken to boot the system",
+      "The total time spent in the ready queue",
+      "The total time from arrival to completion",
+      "The time spent executing on the CPU"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Processes P1 and P2 both arrive at time 0, with P1 first. Their burst times are 6 ms and 4 ms. What is the average waiting time under FCFS?",
+    "options": [
+      "6 ms",
+      "2 ms",
+      "3 ms",
+      "5 ms"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What happens in Round Robin scheduling if the time quantum is very large?",
+    "options": [
+      "Context switches increase sharply",
+      "No process ever finishes",
+      "It behaves like FCFS",
+      "It behaves like Shortest Job First"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Why is a context switch between threads of the same process usually cheaper than between processes?",
+    "options": [
+      "Threads have no registers",
+      "Threads never use the CPU",
+      "Threads always run in kernel mode",
+      "Threads share the same address space"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is a mutex?",
+    "options": [
+      "A lock that lets only one thread at a time enter a critical section",
+      "A queue of ready processes",
+      "A shared read-only file",
+      "A type of system interrupt"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "A counting semaphore starts at 3. After two wait (P) operations and one signal (V) operation, what is its value?",
+    "options": [
+      "4",
+      "2",
+      "1",
+      "3"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which classic synchronization problem involves a shared bounded buffer?",
+    "options": [
+      "Cigarette smokers",
+      "Producer-consumer",
+      "Dining philosophers",
+      "Sleeping barber"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is an orphan process in Unix?",
+    "options": [
+      "A process with no code",
+      "A process that cannot be scheduled",
+      "A running process whose parent has terminated",
+      "A process that has finished but is still in the process table"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is external fragmentation?",
+    "options": [
+      "Wasted space inside an allocated block",
+      "Corruption of an external drive",
+      "Duplication of pages in the cache",
+      "Free memory split into small scattered blocks between allocations"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "In paging, main memory is divided into fixed-size blocks called what?",
+    "options": [
+      "Frames",
+      "Segments",
+      "Sectors",
+      "Clusters"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "How does segmentation differ from paging?",
+    "options": [
+      "Segments vary in size and match logical parts of a program",
+      "Segments are always the same fixed size",
+      "Segmentation needs no address translation",
+      "Segmentation is used only for disks"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is demand paging?",
+    "options": [
+      "Letting users choose page sizes",
+      "Loading a page into memory only when it is needed",
+      "Loading the whole program before it starts",
+      "Writing every page to disk periodically"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What does an inode store in a Unix file system?",
+    "options": [
+      "The list of running processes",
+      "The user's command history",
+      "File metadata such as owner, size and block locations",
+      "The file's name only"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which disk scheduling algorithm moves the head in one direction serving requests and then reverses, like an elevator?",
+    "options": [
+      "FCFS",
+      "SSTF",
+      "FIFO",
+      "SCAN"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the main goal of a real-time operating system?",
+    "options": [
+      "To maximise the number of users",
+      "To provide the richest graphical interface",
+      "To minimise disk usage",
+      "To respond within guaranteed time limits"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these are requirements for a good solution to the critical section problem? (Select all that apply)",
+    "options": [
+      "Mutual exclusion",
+      "Progress",
+      "Bounded waiting",
+      "Busy looping forever"
+    ],
+    "correct": ["A", "B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these does each thread in a process have its own copy of? (Select all that apply)",
+    "options": [
+      "The process's heap",
+      "Stack",
+      "Program counter",
+      "Registers"
+    ],
+    "correct": ["B", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which statements about a microkernel are true? (Select all that apply)",
+    "options": [
+      "All device drivers must run inside the kernel",
+      "It cannot use message passing",
+      "Only essential services run in kernel mode",
+      "Many services run as user-space processes"
+    ],
+    "correct": ["C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the postfix form of the infix expression A + B * C?",
+    "options": [
+      "A B C + *",
+      "+ A * B C",
+      "A B C * +",
+      "A B + C *"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which algorithmic approach does merge sort use?",
+    "options": [
+      "Greedy",
+      "Backtracking",
+      "Branch and bound",
+      "Divide and conquer"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "In C, where is memory allocated by malloc() taken from?",
+    "options": [
+      "Heap",
+      "Stack",
+      "Code segment",
+      "CPU registers"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which traversal visits the root of a binary tree first?",
+    "options": [
+      "Reverse inorder",
+      "Preorder",
+      "Inorder",
+      "Postorder"
+    ],
+    "correct": ["B"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these use a greedy approach? (Select all that apply)",
+    "options": [
+      "Merge sort",
+      "Kruskal's algorithm",
+      "Prim's algorithm",
+      "Huffman coding"
+    ],
+    "correct": ["B", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which SQL clause is used to keep only rows whose salary is between 30000 and 50000 inclusive?",
+    "options": [
+      "WHERE salary = 30000 TO 50000",
+      "WHERE salary LIKE 30000-50000",
+      "WHERE salary BETWEEN 30000 AND 50000",
+      "WHERE salary IN (30000, 50000)"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is a database trigger?",
+    "options": [
+      "A manual backup command",
+      "An index on two columns",
+      "A saved login session",
+      "Code that runs automatically in response to an event such as an INSERT"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Third normal form (3NF) mainly removes which kind of dependency?",
+    "options": [
+      "Transitive dependency",
+      "Multivalued dependency",
+      "Join dependency",
+      "No dependency at all"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "A column has the values 10, 20 and NULL. What does SELECT COUNT(column_name) return?",
+    "options": [
+      "2",
+      "3",
+      "30",
+      "NULL"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these are anomalies that normalization helps avoid? (Select all that apply)",
+    "options": [
+      "Compilation anomaly",
+      "Insertion anomaly",
+      "Update anomaly",
+      "Deletion anomaly"
+    ],
+    "correct": ["B", "C", "D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the loopback IPv4 address commonly used to refer to the local machine?",
+    "options": [
+      "255.255.255.255",
+      "10.0.0.1",
+      "127.0.0.1",
+      "192.168.0.1"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the purpose of the TTL field in an IP packet?",
+    "options": [
+      "To set the packet's priority",
+      "To encrypt the payload",
+      "To identify the application port",
+      "To limit how many hops a packet can travel"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which protocol do mail clients use to read email while keeping it stored and synced on the server?",
+    "options": [
+      "SMTP",
+      "FTP",
+      "SNMP",
+      "IMAP"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What does an HTTP 500 status code indicate?",
+    "options": [
+      "An internal server error",
+      "The client is not authorised",
+      "The page was not found",
+      "The request was redirected"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these are true about a hub? (Select all that apply)",
+    "options": [
+      "It routes packets between networks",
+      "It works at the physical layer",
+      "It repeats incoming data to all other ports",
+      "It forwards frames using MAC addresses"
+    ],
+    "correct": ["B", "C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Why declare a C++ member function virtual?",
+    "options": [
+      "The function cannot be overridden",
+      "The function belongs to the class only",
+      "So a call through a base pointer runs the derived class's override",
+      "The function has no machine code"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which block in Java always runs whether or not an exception occurs (assuming the JVM keeps running)?",
+    "options": [
+      "throw",
+      "default",
+      "finally",
+      "catch"
+    ],
+    "correct": ["C"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "A Car object contains an Engine object whose lifetime depends on the Car. What is this relationship?",
+    "options": [
+      "Inheritance",
+      "Overloading",
+      "Generalization",
+      "Composition"
+    ],
+    "correct": ["D"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "What is the main benefit of keeping coupling low between classes?",
+    "options": [
+      "Changes in one class are less likely to affect others",
+      "Every class gets more fields",
+      "Programs no longer need testing",
+      "Objects use no memory"
+    ],
+    "correct": ["A"]
+  },
+  {
+    "bankTag": "mock-cs-5",
+    "text": "Which of these are true about interfaces in modern Java (Java 8 and later)? (Select all that apply)",
+    "options": [
+      "They can have constructors",
+      "They can declare abstract methods",
+      "They can have default methods",
+      "They can be instantiated directly with new"
+    ],
+    "correct": ["B", "C"]
+  }
+]
