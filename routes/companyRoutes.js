@@ -47,6 +47,12 @@ import {
   attachMyInterviewProgress,
   setInterviewQuestionDone,
 } from "../services/companyInterviewProgressService.js";
+import {
+  attachMyContentBookmarks,
+  createContentBookmark,
+  deleteContentBookmark,
+  listMyContentBookmarks,
+} from "../services/contentBookmarkService.js";
 import { listPlatformListedCompaniesForGeneral } from "../services/createPlatformCompanyService.js";
 import {
   getCompanyPlatformDetailById,
@@ -399,6 +405,50 @@ companyRouter.delete("/question-reports/:reportId", authJWT, async (req, res) =>
   }
 });
 
+/** Student's own bookmarked OA questions, interview questions, and experiences. Must stay above `GET /:id`. */
+companyRouter.get("/bookmarks/mine", authJWT, async (req, res) => {
+  try {
+    const bookmarks = await listMyContentBookmarks(req.user);
+    return res.json({ bookmarks });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("❌ Error listing my bookmarks:", error);
+    return res.status(status).json({ error: error?.message || "Could not load your bookmarks" });
+  }
+});
+
+companyRouter.post("/bookmarks", authJWT, async (req, res) => {
+  try {
+    const result = await createContentBookmark({
+      user: req.user,
+      companyId: req.body?.companyId,
+      kind: req.body?.kind,
+      itemId: req.body?.itemId,
+    });
+    return res.status(result.alreadyBookmarked ? 200 : 201).json(result);
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("❌ Error saving bookmark:", error);
+    if (status === 402 && error?.paywall) {
+      return res.status(402).json(error.paywall);
+    }
+    return res.status(status).json({
+      error: error?.message || "Could not save this bookmark",
+      ...(error?.code ? { code: error.code } : {}),
+    });
+  }
+});
+
+companyRouter.delete("/bookmarks/:bookmarkId", authJWT, async (req, res) => {
+  try {
+    return res.json(await deleteContentBookmark(req.params.bookmarkId, req.user));
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("❌ Error removing bookmark:", error);
+    return res.status(status).json({ error: error?.message || "Could not unmark this item" });
+  }
+});
+
 /** Temporary /general/data-entry editor. GET does not create documents. */
 companyRouter.get("/platform-content/:id", authJWT, requirePlatformAdmin, async (req, res) => {
   try {
@@ -583,7 +633,8 @@ companyRouter.get("/:id", authJWT, async (req, res) => {
         req
       );
       const withReports = await attachMyQuestionReports(platformDetail, req.user?.email);
-      return res.json(await attachMyInterviewProgress(withReports, req.user));
+      const withBookmarks = await attachMyContentBookmarks(withReports, req.user);
+      return res.json(await attachMyInterviewProgress(withBookmarks, req.user));
     }
 
     const AuthUserModel = getAuthUserModel(req);

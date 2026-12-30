@@ -30,6 +30,7 @@ import Submission from "../models/Submission.js";
 import BlockedLoginAttempt from "../models/BlockedLoginAttempt.js";
 import DauDayUser from "../models/DauDayUser.js";
 import CompanyInterviewProgress from "../models/CompanyInterviewProgress.js";
+import ContentBookmark from "../models/ContentBookmark.js";
 
 export const ACCOUNT_DELETE_CHECKLIST = Object.freeze([
   "Verify request email matches the account Google email",
@@ -37,7 +38,7 @@ export const ACCOUNT_DELETE_CHECKLIST = Object.freeze([
   "Revoke all billing entitlements (fresh start on return)",
   "Anonymise payment orders (keep stubs; clear email)",
   "Delete interviews, PrepPath, PrepPath resume digests, behavioural coach, resume drafts, trials",
-  "Delete notifications, peer/slots/challenges, DAU rows, interview progress, blocked-login rows",
+  "Delete notifications, peer/slots/challenges, DAU rows, interview progress, bookmarks, blocked-login rows",
   "Anonymise or remove submissions owned by the user",
   "Delete User1 (+ legacy User if present)",
   "Reply to the user confirming completion",
@@ -170,6 +171,7 @@ export async function deleteGeneralUserAccount(options = {}) {
       counts,
       "companyInterviewProgress"
     );
+    await safeDeleteMany(ContentBookmark, { userId }, counts, "contentBookmarks");
     await safeDeleteMany(
       PeerSession,
       { hostUserId: userId },
