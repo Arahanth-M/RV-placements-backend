@@ -529,6 +529,25 @@ router.get("/current_user", authJWT, async (req, res) => {
   }
 
   const { iat, exp, ...claims } = req.user;
+  const identity = adminIdentityFromEmail(claims.email);
+  if (identity && claims.isAdminSession !== true) {
+    try {
+      const dbUser = await User1.findById(claims._id);
+      if (dbUser) {
+        setTokenCookie(res, dbUser, {
+          isAdminSession: true,
+          adminScope: identity.adminScope,
+          isSuperAdmin: identity.isSuperAdmin,
+        });
+      }
+    } catch (error) {
+      console.error("current_user admin session upgrade:", error?.message || error);
+    }
+    claims.isAdminSession = true;
+    claims.isSuperAdmin = identity.isSuperAdmin;
+    claims.adminScope = identity.adminScope;
+    claims.role = "admin";
+  }
   const createdAt = claims.createdAt ? new Date(claims.createdAt) : null;
   const isNewUser =
     createdAt &&
@@ -681,7 +700,16 @@ router.post(
 
       res.clearCookie(PENDING_PRIVACY_COOKIE, { path: "/" });
       res.clearCookie("age18_confirmed", { path: "/" });
-      setTokenCookie(res, result.user, { isAdminSession: false });
+      const identity = adminIdentityFromEmail(result.user.email);
+      if (identity) {
+        setTokenCookie(res, result.user, {
+          isAdminSession: true,
+          adminScope: identity.adminScope,
+          isSuperAdmin: identity.isSuperAdmin,
+        });
+      } else {
+        setTokenCookie(res, result.user, { isAdminSession: false });
+      }
 
       return res.json({
         success: true,
@@ -690,7 +718,10 @@ router.post(
           email: result.user.email,
           username: result.user.username,
           profilePicture: result.user.profilePicture,
-          role: result.user.role,
+          role: identity ? "admin" : result.user.role,
+          isAdminSession: Boolean(identity),
+          isSuperAdmin: identity?.isSuperAdmin === true,
+          adminScope: identity?.adminScope || null,
         },
         privacyConsent: result.privacyConsent,
         termsConsent: result.termsConsent,
@@ -806,11 +837,14 @@ router.post(
 
 router.get("/is_admin", authJWT, (req, res) => {
   try {
-    const isAdmin = req.user?.isAdminSession === true;
+    const identity = adminIdentityFromEmail(req.user?.email);
+    const isAdmin = req.user?.isAdminSession === true || Boolean(identity);
     const isSuperAdmin =
       isAdmin &&
       (req.user?.isSuperAdmin === true ||
-        String(req.user?.adminScope || "").toLowerCase() === "platform");
+        identity?.isSuperAdmin === true ||
+        String(req.user?.adminScope || identity?.adminScope || "").toLowerCase() ===
+          "platform");
     res.json({
       isAdmin,
       isSuperAdmin,

@@ -16,8 +16,10 @@ import MockTest, {
 import MockTestAttempt from "../models/MockTestAttempt.js";
 import OnlineTestQuestion from "../models/OnlineTestQuestion.js";
 import { VIOLATION_TYPES } from "../models/OnlineTestAttempt.js";
+import { evaluateCsMockTestAccess } from "./billing/accessService.js";
 
 export const MOCK_TEST_CONSENT_VERSION = "2026-12-mock-v1";
+export const FREE_MOCK_TEST_SLUG = "mock-cs-1";
 
 export const SEEDED_MOCK_TESTS = [
   {
@@ -192,7 +194,7 @@ async function loadBankQuestions(bankTag) {
 
 async function questionsByIds(ids) {
   const questions = await OnlineTestQuestion.find({ _id: { $in: ids } })
-    .select({ text: 1, options: 1, correctOptionIds: 1 })
+    .select({ text: 1, options: 1, correctOptionIds: 1, explanation: 1 })
     .lean();
   return new Map(questions.map((q) => [String(q._id), q]));
 }
@@ -284,7 +286,11 @@ function attemptSummary(attempt) {
   };
 }
 
-function studentMockCard(test, attempt, count) {
+function isFreeMock(test) {
+  return String(test?.slug || "") === FREE_MOCK_TEST_SLUG;
+}
+
+function studentMockCard(test, attempt, count, { locked = false } = {}) {
   const needed = requiredBankSize(test);
   return {
     id: String(test._id),
@@ -297,8 +303,21 @@ function studentMockCard(test, attempt, count) {
     maxViolations: test.maxViolations,
     ready: count >= needed,
     windowState: test.status === "published" ? "open" : "unavailable",
+    free: isFreeMock(test),
+    locked: locked === true,
     attempt: attemptSummary(attempt),
   };
+}
+
+async function paidCsMockAccess(user) {
+  const actor = actorFromUser(user);
+  return evaluateCsMockTestAccess({ userId: actor.userId, user });
+}
+
+async function assertPaidMockAccess(user, test, existingAttempt) {
+  if (isFreeMock(test) || existingAttempt) return;
+  const access = await paidCsMockAccess(user);
+  if (!access.allowed) throw access.error;
 }
 
 async function loadVisibleMock(testId) {
@@ -320,7 +339,12 @@ export async function listMocksForStudent(user) {
     .lean();
   const attemptByTest = new Map(attempts.map((a) => [String(a.mockTestId), a]));
   const counts = await Promise.all(tests.map((t) => bankCount(t.bankTag)));
-  return tests.map((t, i) => studentMockCard(t, attemptByTest.get(String(t._id)), counts[i]));
+  const access = await paidCsMockAccess(user);
+  return tests.map((t, i) => {
+    const attempt = attemptByTest.get(String(t._id));
+    const locked = !isFreeMock(t) && !attempt && !access.allowed;
+    return studentMockCard(t, attempt, counts[i], { locked });
+  });
 }
 
 export async function getMockForStudent(user, testId) {
@@ -331,8 +355,10 @@ export async function getMockForStudent(user, testId) {
     .lean();
   attempt = await finalizeIfExpired(attempt);
   const count = await bankCount(test.bankTag);
+  const access = await paidCsMockAccess(user);
+  const locked = !isFreeMock(test) && !attempt && !access.allowed;
   return {
-    test: studentMockCard(test, attempt, count),
+    test: studentMockCard(test, attempt, count, { locked }),
     profile: { name: actor.name, email: actor.email },
     consent: { version: MOCK_TEST_CONSENT_VERSION, items: mockConsentItemsFor(test) },
   };
@@ -377,6 +403,10 @@ function validatedStart(test, body, pool) {
 export async function startMockAttempt(user, testId, body = {}, meta = {}) {
   const actor = actorFromUser(user);
   const test = await loadVisibleMock(testId);
+  const existing = await MockTestAttempt.findOne({ mockTestId: test._id, userId: actor.userId })
+    .select({ _id: 1 })
+    .lean();
+  await assertPaidMockAccess(user, test, existing);
   const now = new Date();
   const pool = await loadBankQuestions(test.bankTag);
 
@@ -465,6 +495,7 @@ async function studentReview(attempt) {
       selectedOptionIds: selected,
       correctOptionIds: correct,
       isCorrect: selected.length > 0 && sameIdSet(selected, correct),
+      explanation: String(q.explanation || "").trim(),
     };
   });
 }
@@ -472,6 +503,10 @@ async function studentReview(attempt) {
 export async function getMockAttemptView(user, testId) {
   const actor = actorFromUser(user);
   const test = await loadVisibleMock(testId);
+  const existing = await MockTestAttempt.findOne({ mockTestId: test._id, userId: actor.userId })
+    .select({ _id: 1 })
+    .lean();
+  await assertPaidMockAccess(user, test, existing);
   let attempt = await loadOwnAttempt(actor, testId, { violations: 0, consent: 0 });
   attempt = await finalizeIfExpired(attempt);
   if (attempt.status === "submitted") {
@@ -528,6 +563,7 @@ export async function saveMockAnswer(user, testId, questionIdRaw, body = {}) {
   const questionId = toObjectId(questionIdRaw, "question id");
   const test = await loadVisibleMock(testId);
   const attempt = await loadOwnAttempt(actor, testId, { questionOrder: 1, status: 1, deadlineAt: 1 });
+  await assertPaidMockAccess(user, test, attempt);
   const inAttempt = (attempt.questionOrder || []).some((q) => String(q.questionId) === String(questionId));
   if (!inAttempt) throw appError("Question is not part of this test.", "QUESTION_NOT_IN_TEST", 400);
 
@@ -575,6 +611,10 @@ export async function recordMockViolation(user, testId, body = {}) {
   const type = str(body.type);
   if (!VIOLATION_TYPES.includes(type)) throw appError("Invalid violation type.", "INVALID_VIOLATION");
   const test = await loadVisibleMock(testId);
+  const existing = await MockTestAttempt.findOne({ mockTestId: test._id, userId: actor.userId })
+    .select({ _id: 1 })
+    .lean();
+  await assertPaidMockAccess(user, test, existing);
   const now = new Date();
 
   const updated = await MockTestAttempt.findOneAndUpdate(
@@ -608,7 +648,11 @@ export async function recordMockViolation(user, testId, body = {}) {
 
 export async function submitMockAttempt(user, testId) {
   const actor = actorFromUser(user);
-  await loadVisibleMock(testId);
+  const test = await loadVisibleMock(testId);
+  const existing = await MockTestAttempt.findOne({ mockTestId: test._id, userId: actor.userId })
+    .select({ _id: 1 })
+    .lean();
+  await assertPaidMockAccess(user, test, existing);
   const filter = { mockTestId: toObjectId(testId, "test id"), userId: actor.userId };
   const done = await finalizeAttempt(filter, "auto", new Date());
   if (!done) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);

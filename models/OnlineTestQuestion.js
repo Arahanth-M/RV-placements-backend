@@ -43,6 +43,8 @@ const onlineTestQuestionSchema = new mongoose.Schema(
     /** Groups questions into a bank that a test draws from (e.g. "aptitude-dec-2026"). */
     bankTag: { type: String, required: true, trim: true, lowercase: true, maxlength: 80 },
     isActive: { type: Boolean, default: true },
+    /** Shown after a practice mock is submitted. Never send this while a test is in progress. */
+    explanation: { type: String, trim: true, maxlength: 4000, default: "" },
   },
   { timestamps: true }
 );

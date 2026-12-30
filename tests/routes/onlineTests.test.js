@@ -171,7 +171,7 @@ describe("online tests", () => {
       .set("Cookie", [studentCookie(1)])
       .expect(200);
     expect(body.attempt.questions).toHaveLength(45);
-    expect(JSON.stringify(body)).not.toMatch(/correctOptionIds|score/);
+    expect(JSON.stringify(body)).not.toMatch(/correctOptionIds|score|explanation/);
     const multiView = body.attempt.questions.find((q) => q.questionId === String(multi._id));
     expect(multiView.multipleCorrect).toBe(true);
 

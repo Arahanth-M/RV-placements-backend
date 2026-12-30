@@ -35,7 +35,7 @@ export const BILLING_PLANS = Object.freeze({
     id: PLAN_IDS.CATEGORY,
     name: "Unlock all company cards",
     description:
-      "Full details for every company in every category, plus unlimited behavioural coach (up to 3 questions per hour). No AI mocks, PrepPath, or peer sessions.",
+      "Full details for every company in every category, Mock Tests 2 to 5, plus unlimited behavioural coach (up to 3 questions per hour). Mock Test 1 stays free. No AI mocks, PrepPath, or peer sessions.",
     priceInr: 249,
     durationMonths: BILLING_DURATION_MONTHS,
     requiresCategory: false,
@@ -53,7 +53,7 @@ export const BILLING_PLANS = Object.freeze({
     id: PLAN_IDS.PREP_PATH,
     name: "PrepPath (10 / 30 days)",
     description:
-      "Up to 10 PrepPath plans every 30 days from purchase (previous months' unused PrepPaths won't be added to the next month), plus all company cards and unlimited behavioural coach for 6 months.",
+      "Up to 10 PrepPath plans every 30 days from purchase (previous months' unused PrepPaths won't be added to the next month), plus all company cards, Mock Tests 2 to 5, and unlimited behavioural coach for 6 months.",
     priceInr: 399,
     durationMonths: BILLING_DURATION_MONTHS,
     requiresCategory: false,
@@ -70,7 +70,7 @@ export const BILLING_PLANS = Object.freeze({
     id: PLAN_IDS.MOCKS,
     name: "AI mock interviews (10 / 30 days)",
     description:
-      "Up to 10 AI mock interviews every 30 days from purchase (previous months' unused mock interviews won't be added to the next month), plus all company cards and unlimited behavioural coach for 6 months.",
+      "Up to 10 AI mock interviews every 30 days from purchase (previous months' unused mock interviews won't be added to the next month), plus all company cards, Mock Tests 2 to 5, and unlimited behavioural coach for 6 months.",
     priceInr: 399,
     durationMonths: BILLING_DURATION_MONTHS,
     requiresCategory: false,
@@ -87,7 +87,7 @@ export const BILLING_PLANS = Object.freeze({
     id: PLAN_IDS.ALL_PREMIUM,
     name: "All premium features",
     description:
-      "All company cards, up to 10 AI mocks every 30 days, up to 10 PrepPath plans every 30 days (previous months' unused mock interviews and PrepPaths won't be added to the next month), peer sessions, and unlimited behavioural coach.",
+      "All company cards, Mock Tests 2 to 5, up to 10 AI mocks every 30 days, up to 10 PrepPath plans every 30 days (previous months' unused mock interviews and PrepPaths won't be added to the next month), peer sessions, and unlimited behavioural coach.",
     priceInr: 599,
     durationMonths: BILLING_DURATION_MONTHS,
     requiresCategory: false,
@@ -163,6 +163,7 @@ export const PAYWALL_FEATURES = Object.freeze({
   PREP_PATH: "prep_path",
   BEHAVIORAL_COACH: "behavioral_coach",
   PEER_SESSIONS: "peer_sessions",
+  CS_MOCK_TESTS: "cs_mock_tests",
 });
 
 export function getBillingPlan(planId) {

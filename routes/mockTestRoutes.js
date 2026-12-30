@@ -16,6 +16,8 @@ import {
   mockTestStartSchema,
   mockTestViolationSchema,
 } from "../validations/mockTest.validation.js";
+import { PAYWALL_CODE } from "../config/billingPlans.js";
+import { paywallPayload } from "../services/billing/accessService.js";
 
 const router = express.Router();
 
@@ -31,6 +33,9 @@ const mockTestUserLimiter = rateLimit({
 });
 
 function sendError(res, error, fallback, label) {
+  if (error?.code === PAYWALL_CODE) {
+    return res.status(error.status || 402).json(paywallPayload(error));
+  }
   if (error?.code && error?.status) {
     return res.status(error.status).json({ error: error.message, code: error.code });
   }

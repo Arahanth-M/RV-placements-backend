@@ -5,6 +5,8 @@ import { config } from "../../config/constants.js";
 import OnlineTestQuestion from "../../models/OnlineTestQuestion.js";
 import MockTest from "../../models/MockTest.js";
 import MockTestAttempt from "../../models/MockTestAttempt.js";
+import Entitlement from "../../models/Entitlement.js";
+import { PLAN_IDS } from "../../config/billingPlans.js";
 import {
   MOCK_TEST_CONSENT_VERSION,
   ensureMockTests,
@@ -52,6 +54,7 @@ async function seedBank(bankTag, count = 40) {
       { id: "d", text: "D" },
     ],
     correctOptionIds: i === 0 ? ["a", "c"] : ["b"],
+    explanation: `Explanation for ${bankTag}-Q${i}.`,
     bankTag,
   }));
   return OnlineTestQuestion.insertMany(docs);
@@ -76,12 +79,30 @@ async function firstMock() {
   return body.tests[0];
 }
 
+async function mockBySlug(slug, cookie = studentCookie(1)) {
+  await ensureMockTests();
+  const { body } = await request(app).get(BASE).set("Cookie", [cookie]).expect(200);
+  return body.tests.find((test) => test.slug === slug);
+}
+
+async function grantPlan(userId, planId, grants) {
+  await Entitlement.create({
+    userId,
+    planId,
+    startsAt: new Date(),
+    expiresAt: new Date(Date.now() + 86400000 * 30),
+    grants,
+  });
+}
+
 describe("mock tests", () => {
   it("lists the five seeded mocks and keeps them off the hiring-test list", async () => {
     const { body } = await request(app).get(BASE).set("Cookie", [studentCookie(1)]).expect(200);
     expect(body.tests.map((t) => t.slug)).toEqual(["mock-cs-1", "mock-cs-2", "mock-cs-3", "mock-cs-4", "mock-cs-5"]);
     expect(body.tests.every((t) => t.questionCount === 30 && t.durationMinutes === 45)).toBe(true);
     expect(body.tests.every((t) => t.ready === false)).toBe(true);
+    expect(body.tests[0]).toMatchObject({ slug: "mock-cs-1", free: true, locked: false });
+    expect(body.tests.slice(1).every((t) => t.free === false && t.locked === true)).toBe(true);
 
     const hiring = await request(app).get("/api/online-tests").set("Cookie", [studentCookie(1)]).expect(200);
     expect(hiring.body.tests).toEqual([]);
@@ -137,7 +158,7 @@ describe("mock tests", () => {
       .set("Cookie", [studentCookie(1)])
       .expect(200);
     expect(view.body.attempt.questions).toHaveLength(30);
-    expect(JSON.stringify(view.body)).not.toMatch(/correctOptionIds|score/);
+    expect(JSON.stringify(view.body)).not.toMatch(/correctOptionIds|score|explanation/);
     const saved = await MockTestAttempt.findOne({ userId: "student-1" }).lean();
     expect(saved.questionOrder).toHaveLength(30);
     expect(saved.totalQuestions).toBe(30);
@@ -189,6 +210,7 @@ describe("mock tests", () => {
     expect(review.body.attempt.score).toBe(submit.body.score);
     expect(review.body.attempt.review).toHaveLength(30);
     expect(review.body.attempt.review[0].correctOptionIds.length).toBeGreaterThan(0);
+    expect(review.body.attempt.review.every((q) => String(q.explanation || "").length > 0)).toBe(true);
 
     const again = await start(studentCookie(1), mock.id).expect(409);
     expect(again.body.code).toBe("ALREADY_SUBMITTED");
@@ -217,5 +239,67 @@ describe("mock tests", () => {
       .set("Cookie", [adminCookie])
       .expect(200);
     expect(detail.body.attempt.breakdown).toHaveLength(30);
+  });
+
+  it("keeps Mock Test 1 free and locks Mock Tests 2 to 5 until a ₹249 or higher plan", async () => {
+    await seedBank("mock-cs-1", 40);
+    await seedBank("mock-cs-2", 40);
+    const free = await mockBySlug("mock-cs-1");
+    const paid = await mockBySlug("mock-cs-2");
+
+    await start(studentCookie(8), free.id).expect(201);
+
+    const blocked = await start(studentCookie(8), paid.id).expect(402);
+    expect(blocked.body.code).toBe("PAYWALL");
+    expect(blocked.body.feature).toBe("cs_mock_tests");
+    expect(blocked.body.suggestedPlans).toEqual(["category", "prep_path", "mocks", "all_premium"]);
+
+    const lockedDetail = await request(app)
+      .get(`${BASE}/${paid.id}`)
+      .set("Cookie", [studentCookie(8)])
+      .expect(200);
+    expect(lockedDetail.body.test.locked).toBe(true);
+
+    await grantPlan("student-8", PLAN_IDS.CATEGORY, { allCards: true, behavioralCoach: true });
+    const unlocked = await mockBySlug("mock-cs-2", studentCookie(8));
+    expect(unlocked.locked).toBe(false);
+    await start(studentCookie(8), paid.id).expect(201);
+  });
+
+  it("lets a higher plan unlock Mock Tests 2 to 5", async () => {
+    await seedBank("mock-cs-3", 40);
+    const paid = await mockBySlug("mock-cs-3", studentCookie(9));
+    await grantPlan("student-9", PLAN_IDS.PREP_PATH, {
+      allCards: true,
+      prepPath: true,
+      behavioralCoach: true,
+    });
+    await start(studentCookie(9), paid.id).expect(201);
+  });
+
+  it("lets a student finish a paid mock they already started before the paywall", async () => {
+    await seedBank("mock-cs-4", 40);
+    const paid = await mockBySlug("mock-cs-4", studentCookie(10));
+    await grantPlan("student-10", PLAN_IDS.CATEGORY, { allCards: true, behavioralCoach: true });
+    await start(studentCookie(10), paid.id).expect(201);
+    await Entitlement.deleteMany({ userId: "student-10" });
+
+    const listed = await mockBySlug("mock-cs-4", studentCookie(10));
+    expect(listed.locked).toBe(false);
+    expect(listed.attempt.status).toBe("in_progress");
+
+    const view = await request(app)
+      .get(`${BASE}/${paid.id}/attempt`)
+      .set("Cookie", [studentCookie(10)])
+      .expect(200);
+    expect(view.body.attempt.questions).toHaveLength(30);
+
+    await request(app).post(`${BASE}/${paid.id}/attempt/submit`).set("Cookie", [studentCookie(10)]).expect(200);
+    const review = await request(app)
+      .get(`${BASE}/${paid.id}/attempt`)
+      .set("Cookie", [studentCookie(10)])
+      .expect(200);
+    expect(review.body.attempt.review).toHaveLength(30);
+    expect(review.body.attempt.review.every((q) => String(q.explanation || "").length > 0)).toBe(true);
   });
 });

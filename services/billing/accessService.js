@@ -215,6 +215,30 @@ export function hasBehavioralCoachAccess(summary) {
   return Object.keys(cats).some((key) => Boolean(cats[key]));
 }
 
+/** ₹249 all-cards plan, and every higher paid plan, unlock Mock Tests 2 to 5. */
+export function hasPaidCsMockTestAccess(summary) {
+  return Boolean(summary?.allCards || summary?.mocks || summary?.prepPath);
+}
+
+export async function evaluateCsMockTestAccess({ userId, user, now = new Date() } = {}) {
+  if (isBillingAdmin(user)) return { allowed: true, bypass: true, snapshot: null };
+  const snapshot = await getGeneralAccessSnapshot(userId, now, user);
+  if (hasPaidCsMockTestAccess(snapshot.summary)) {
+    return { allowed: true, bypass: false, snapshot };
+  }
+  return {
+    allowed: false,
+    bypass: false,
+    snapshot,
+    error: createPaywallError({
+      feature: PAYWALL_FEATURES.CS_MOCK_TESTS,
+      message:
+        "Mock Test 1 is free. Unlock Mock Tests 2 to 5 with the ₹249 plan, or any higher plan.",
+      suggestedPlans: [PLAN_IDS.CATEGORY, PLAN_IDS.PREP_PATH, PLAN_IDS.MOCKS, PLAN_IDS.ALL_PREMIUM],
+    }),
+  };
+}
+
 function testEmailAccessPayload(grant, snapshot) {
   if (!grant || !snapshot?.isTestEmail) return null;
   return {

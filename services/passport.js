@@ -6,7 +6,7 @@ import User1 from "../models/User1.js";
 import { urls } from "../config/constants.js";
 import { sendWelcomeEmailWebhook } from "./webhookService.js";
 import { isAllowedCollegeEmail, isRvceCollegeEmail } from "../utils/collegeScope.js";
-import { isPlatformOwnerEmail } from "../config/constants.js";
+import { isAdminEmail, isPlatformOwnerEmail } from "../config/constants.js";
 import { isProductionLoginAllowed } from "../utils/productionLoginLock.js";
 import {
   isDisposableEmail,
@@ -33,7 +33,10 @@ function oauthAge18Affirmed(req) {
 }
 
 /** General / signup: defer User1 create until privacy Accept & Continue. */
-function shouldDeferNewUserForPrivacyConsent(req) {
+function shouldDeferNewUserForPrivacyConsent(req, email) {
+  // Platform owners and campus admins must receive an admin session even when
+  // they sign in from the general dashboard Google button.
+  if (isAdminEmail(email)) return false;
   const flow = String(req?.cookies?.oauth_flow || "")
     .trim()
     .toLowerCase();
@@ -237,7 +240,7 @@ passport.use(
           // General: do not issue a session until current Terms + Privacy are accepted.
           // Existing records are left unchanged until the user accepts.
           if (
-            shouldDeferNewUserForPrivacyConsent(req) &&
+            shouldDeferNewUserForPrivacyConsent(req, normalizedEmail) &&
             !hasCurrentGeneralLegalConsent(existingUser)
           ) {
             const username =
@@ -297,7 +300,7 @@ passport.use(
 
         // General dashboard: do not create User1 (store email) until the user
         // accepts the Privacy Policy via Accept & Continue.
-        if (shouldDeferNewUserForPrivacyConsent(req)) {
+        if (shouldDeferNewUserForPrivacyConsent(req, normalizedEmail)) {
           const username =
             displayName ||
             studentRecord?.name ||

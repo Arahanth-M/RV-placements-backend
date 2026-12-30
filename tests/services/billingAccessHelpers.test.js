@@ -1,6 +1,7 @@
 import {
   hasBehavioralCoachAccess,
   hasCategoryAccess,
+  hasPaidCsMockTestAccess,
   alreadyOwnsPlan,
 } from "../../services/billing/accessService.js";
 import { PLAN_IDS } from "../../config/billingPlans.js";
@@ -140,5 +141,12 @@ describe("billing access helpers", () => {
     expect(hasBehavioralCoachAccess({ behavioralCoach: false, allCards: false, categories: {} })).toBe(
       false
     );
+  });
+
+  it("unlocks paid CS mock tests for the ₹249 plan and every higher plan", () => {
+    expect(hasPaidCsMockTestAccess({ allCards: true })).toBe(true);
+    expect(hasPaidCsMockTestAccess({ prepPath: true })).toBe(true);
+    expect(hasPaidCsMockTestAccess({ mocks: true })).toBe(true);
+    expect(hasPaidCsMockTestAccess({ allCards: false, mocks: false, prepPath: false })).toBe(false);
   });
 });

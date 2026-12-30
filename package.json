@@ -22,6 +22,7 @@
     "add-sample-data": "node scripts/addSampleData.js",
     "online-tests:import-questions": "node scripts/importOnlineTestQuestions.js",
     "mock-tests:seed-questions": "node scripts/seedMockTestQuestions.js",
+    "online-tests:backfill-explanations": "node scripts/backfillOnlineTestQuestionExplanations.js",
     "db:drop-sessions": "node scripts/dropExpressSessionCollection.js",
     "migrate:companies-split": "node scripts/migrate-legacy-companies-copy-to-split.js",
     "migrate:companies-split:dry-run": "node scripts/migrate-legacy-companies-copy-to-split.js --dry-run",
