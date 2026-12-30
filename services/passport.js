@@ -23,7 +23,7 @@ import {
 } from "./loginQuota.js";
 import { applyAge18PlusFromOAuthFlag } from "./ageConfirmationService.js";
 import { PENDING_PRIVACY_REASON } from "./pendingPrivacyRegistration.js";
-import { PRIVACY_POLICY_VERSION } from "../config/privacyPolicy.js";
+import { hasCurrentGeneralLegalConsent } from "./privacyConsentService.js";
 
 function oauthAge18Affirmed(req) {
   const cookie = String(req?.cookies?.age18_confirmed || "")
@@ -234,17 +234,11 @@ passport.use(
           : {};
 
         if (existingUser) {
-          const policyVersion = String(
-            existingUser.privacyPolicyVersion || ""
-          ).trim();
-          const hasCurrentPrivacyConsent =
-            Boolean(existingUser.privacyConsentAcceptedAt) &&
-            policyVersion === PRIVACY_POLICY_VERSION;
-
-          // General: do not issue a session until Privacy Policy is accepted.
+          // General: do not issue a session until current Terms + Privacy are accepted.
+          // Existing records are left unchanged until the user accepts.
           if (
             shouldDeferNewUserForPrivacyConsent(req) &&
-            !hasCurrentPrivacyConsent
+            !hasCurrentGeneralLegalConsent(existingUser)
           ) {
             const username =
               displayName ||

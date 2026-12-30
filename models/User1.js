@@ -72,6 +72,17 @@ const user1Schema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    /** Timestamp when the user accepted the current Terms & Conditions. */
+    termsAcceptedAt: {
+      type: Date,
+      default: null,
+    },
+    /** Terms version string accepted (must match config/privacyPolicy.js TERMS_VERSION). */
+    termsVersion: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     /**
      * DPDP feature-level consents (general platform), e.g.
      * { aiInterview: { acceptedAt, version }, billingCheckout: { acceptedAt, version } }

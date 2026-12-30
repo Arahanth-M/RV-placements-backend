@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 import User1 from "../models/User1.js";
-import { PRIVACY_POLICY_VERSION } from "../config/privacyPolicy.js";
+import {
+  PRIVACY_POLICY_VERSION,
+  TERMS_VERSION,
+} from "../config/privacyPolicy.js";
 import { buildAgeConfirmationStatus } from "./ageConfirmationService.js";
 
 function toObjectId(id) {
@@ -34,6 +37,35 @@ export function buildPrivacyConsentStatus(doc) {
   };
 }
 
+export function buildTermsConsentStatus(doc) {
+  const requiredTermsVersion = TERMS_VERSION;
+  const termsVersion = String(doc?.termsVersion || "").trim();
+  const acceptedAt = doc?.termsAcceptedAt ? new Date(doc.termsAcceptedAt) : null;
+  const acceptedAtIso =
+    acceptedAt && !Number.isNaN(acceptedAt.getTime())
+      ? acceptedAt.toISOString()
+      : null;
+  const needsConsent =
+    !acceptedAtIso || termsVersion !== requiredTermsVersion;
+
+  return {
+    acceptedAt: acceptedAtIso,
+    termsVersion: termsVersion || null,
+    requiredTermsVersion,
+    needsConsent,
+  };
+}
+
+export function hasCurrentGeneralLegalConsent(doc) {
+  return (
+    buildPrivacyConsentStatus(doc).needsConsent === false &&
+    buildTermsConsentStatus(doc).needsConsent === false
+  );
+}
+
+const CONSENT_SELECT =
+  "privacyConsentAcceptedAt privacyPolicyVersion termsAcceptedAt termsVersion age18PlusConfirmed age18PlusConfirmedAt";
+
 /**
  * Load consent status for a User1 id (JWT `_id`).
  * @param {string|import("mongoose").Types.ObjectId} userId
@@ -51,36 +83,58 @@ export async function getPrivacyConsentStatus(userId) {
   return buildPrivacyConsentStatus(doc);
 }
 
+export async function getTermsConsentStatus(userId) {
+  const uid = toObjectId(userId);
+  if (!uid) {
+    return buildTermsConsentStatus(null);
+  }
+
+  const doc = await User1.findById(uid)
+    .select("termsAcceptedAt termsVersion")
+    .lean();
+
+  return buildTermsConsentStatus(doc);
+}
+
 /**
- * Record affirmative acceptance of the current privacy notice version.
+ * Record affirmative acceptance of the current privacy notice and Terms versions.
+ * Writes only the consent fields on this user's own record.
  * @param {string|import("mongoose").Types.ObjectId} userId
  * @param {string} privacyPolicyVersion
  */
 export async function acceptPrivacyConsent(
   userId,
   privacyPolicyVersion,
-  { age18Confirmed = false } = {}
+  { age18Confirmed = false, termsVersion = "" } = {}
 ) {
   const uid = toObjectId(userId);
   const version = String(privacyPolicyVersion || "").trim();
+  const terms = String(termsVersion || "").trim();
 
   if (!uid) {
-    return { ok: false, reason: "invalid_user", privacyConsent: buildPrivacyConsentStatus(null) };
+    return {
+      ok: false,
+      reason: "invalid_user",
+      privacyConsent: buildPrivacyConsentStatus(null),
+      termsConsent: buildTermsConsentStatus(null),
+    };
   }
 
-  if (!version) {
+  if (!version || !terms) {
     return {
       ok: false,
       reason: "missing_version",
       privacyConsent: await getPrivacyConsentStatus(uid),
+      termsConsent: await getTermsConsentStatus(uid),
     };
   }
 
-  if (version !== PRIVACY_POLICY_VERSION) {
+  if (version !== PRIVACY_POLICY_VERSION || terms !== TERMS_VERSION) {
     return {
       ok: false,
       reason: "version_mismatch",
       privacyConsent: await getPrivacyConsentStatus(uid),
+      termsConsent: await getTermsConsentStatus(uid),
     };
   }
 
@@ -88,6 +142,8 @@ export async function acceptPrivacyConsent(
   const set = {
     privacyConsentAcceptedAt: now,
     privacyPolicyVersion: version,
+    termsAcceptedAt: now,
+    termsVersion: terms,
   };
   if (age18Confirmed === true) {
     // Stored on the same user record as the privacy consent.
@@ -99,8 +155,7 @@ export async function acceptPrivacyConsent(
     { $set: set },
     {
       new: true,
-      select:
-        "privacyConsentAcceptedAt privacyPolicyVersion age18PlusConfirmed age18PlusConfirmedAt",
+      select: CONSENT_SELECT,
     }
   ).lean();
 
@@ -109,12 +164,14 @@ export async function acceptPrivacyConsent(
       ok: false,
       reason: "not_found",
       privacyConsent: buildPrivacyConsentStatus(null),
+      termsConsent: buildTermsConsentStatus(null),
     };
   }
 
   return {
     ok: true,
     privacyConsent: buildPrivacyConsentStatus(doc),
+    termsConsent: buildTermsConsentStatus(doc),
     ageConfirmation: buildAgeConfirmationStatus(doc),
   };
 }

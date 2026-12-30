@@ -116,6 +116,10 @@ export const behavioralCoachEvaluateSchema = Joi.object({
   answer: Joi.string().trim().min(20).max(12000).required(),
 }).unknown(false);
 
+export const behavioralCoachResumeSchema = Joi.object({
+  attemptId: Joi.string().trim().hex().length(24).required(),
+}).unknown(false);
+
 export const peerSessionCreateSchema = Joi.object({
   sessionType: Joi.string()
     .trim()
@@ -157,6 +161,7 @@ export default {
   interviewSlotStatusSchema,
   behavioralCoachStartSchema,
   behavioralCoachEvaluateSchema,
+  behavioralCoachResumeSchema,
   peerSessionCreateSchema,
   peerSessionJoinSchema,
   peerSessionRequestActionSchema,

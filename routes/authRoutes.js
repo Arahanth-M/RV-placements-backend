@@ -35,7 +35,9 @@ import { resolveCampusAccess } from "../services/campusAccessService.js";
 import {
   acceptPrivacyConsent,
   buildPrivacyConsentStatus,
+  buildTermsConsentStatus,
   getPrivacyConsentStatus,
+  getTermsConsentStatus,
 } from "../services/privacyConsentService.js";
 import {
   acceptFeatureConsent,
@@ -558,6 +560,13 @@ router.get("/current_user", authJWT, async (req, res) => {
     console.error("current_user privacyConsent:", error?.message || error);
   }
 
+  let termsConsent = buildTermsConsentStatus(null);
+  try {
+    termsConsent = await getTermsConsentStatus(claims._id);
+  } catch (error) {
+    console.error("current_user termsConsent:", error?.message || error);
+  }
+
   let ageConfirmation = buildAgeConfirmationStatus(null);
   try {
     ageConfirmation = await getAgeConfirmationStatus(claims._id);
@@ -582,6 +591,7 @@ router.get("/current_user", authJWT, async (req, res) => {
     spcCluster,
     testEmailAccess,
     privacyConsent,
+    termsConsent,
     ageConfirmation,
     featureConsents,
   });
@@ -647,6 +657,7 @@ router.post(
       const result = await completePendingPrivacyRegistration({
         token,
         privacyPolicyVersion: req.body.privacyPolicyVersion,
+        termsVersion: req.body.termsVersion,
         age18Confirmed: req.body.age18Confirmed === true,
       });
 
@@ -660,7 +671,7 @@ router.post(
         return res.status(status).json({
           error:
             result.reason === "version_mismatch"
-              ? "Privacy policy version is out of date. Refresh and try again."
+              ? "Terms or Privacy Policy version is out of date. Refresh and try again."
               : result.reason === "age_required"
                 ? "Please confirm you are 18 or older to continue."
                 : "Your sign-in session expired. Please sign in again.",
@@ -682,6 +693,7 @@ router.post(
           role: result.user.role,
         },
         privacyConsent: result.privacyConsent,
+        termsConsent: result.termsConsent,
         ageConfirmation: result.ageConfirmation,
       });
     } catch (err) {
@@ -753,7 +765,10 @@ router.post(
       const result = await acceptPrivacyConsent(
         req.user._id,
         req.body.privacyPolicyVersion,
-        { age18Confirmed: req.body.age18Confirmed === true }
+        {
+          age18Confirmed: req.body.age18Confirmed === true,
+          termsVersion: req.body.termsVersion,
+        }
       );
 
       if (!result.ok) {
@@ -766,18 +781,20 @@ router.post(
         return res.status(status).json({
           error:
             result.reason === "version_mismatch"
-              ? "Privacy policy version is out of date. Refresh and try again."
+              ? "Terms or Privacy Policy version is out of date. Refresh and try again."
               : result.reason === "not_found"
                 ? "User not found"
                 : "Could not record privacy consent",
           reason: result.reason,
           privacyConsent: result.privacyConsent,
+          termsConsent: result.termsConsent,
         });
       }
 
       return res.json({
         success: true,
         privacyConsent: result.privacyConsent,
+        termsConsent: result.termsConsent,
         ageConfirmation: result.ageConfirmation,
       });
     } catch (err) {

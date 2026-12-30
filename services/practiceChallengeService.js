@@ -16,6 +16,7 @@ import {
   normalizeIsHidden,
 } from "./codeExecution/executionUtils.js";
 import { deleteKey, getJSON, setJSON } from "../src/utils/redisHelpers.js";
+import redis from "../src/utils/redisClient.js";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAILY_PROBLEM_COUNT = 1;
@@ -23,11 +24,89 @@ const WEEKLY_PROBLEM_COUNT = 3;
 const BOARD_TOP_N = 50;
 const BOARD_CACHE_TTL_SEC = 60;
 const PREVIEW_COOLDOWN_MS = 4 * 1000;
+const RUN_LIMIT_PER_HOUR = 2;
+const RUN_WINDOW_MS = 60 * 60 * 1000;
+const RUN_LOG_TTL_SEC = 2 * 60 * 60;
+const CHALLENGE_LANGUAGE = "python";
 
 const previewCooldown = new Map();
+const runLogMemory = new Map();
 
 function toSafeString(value, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
+function problemMaxPoints(problem) {
+  const n = Number(problem?.points);
+  return Number.isFinite(n) && n > 0 ? n : 100;
+}
+
+function awardedPointsFromScore(score, problem) {
+  const pct = Math.max(0, Math.min(100, Number(score) || 0));
+  return Math.round((pct / 100) * problemMaxPoints(problem));
+}
+
+function assertChallengeLanguage(raw) {
+  const lang = normalizeExecutionLanguage(raw || CHALLENGE_LANGUAGE);
+  if (lang !== CHALLENGE_LANGUAGE) {
+    throw appError("Challenges support Python only.", "LANGUAGE_NOT_ALLOWED", 400);
+  }
+  return CHALLENGE_LANGUAGE;
+}
+
+function runLogKey(userId, challengeId, questionId) {
+  return `rv:practice-run:${userId}:${challengeId}:${questionId}`;
+}
+
+function pruneRunStamps(stamps, now = Date.now()) {
+  return (Array.isArray(stamps) ? stamps : [])
+    .map((t) => Number(t))
+    .filter((t) => Number.isFinite(t) && now - t < RUN_WINDOW_MS);
+}
+
+async function readRunStamps(key) {
+  try {
+    const raw = await redis.get(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return pruneRunStamps(parsed);
+    }
+  } catch {
+    // Redis unavailable — fall back to process memory.
+  }
+  return pruneRunStamps(runLogMemory.get(key) || []);
+}
+
+async function writeRunStamps(key, stamps) {
+  const next = pruneRunStamps(stamps);
+  runLogMemory.set(key, next);
+  try {
+    await redis.set(key, JSON.stringify(next), { EX: RUN_LOG_TTL_SEC });
+  } catch {
+    // Memory fallback already stored.
+  }
+  return next;
+}
+
+async function remainingRunsForProblem(userId, challengeId, questionId) {
+  const stamps = await readRunStamps(runLogKey(userId, challengeId, questionId));
+  return Math.max(0, RUN_LIMIT_PER_HOUR - stamps.length);
+}
+
+async function consumeRunForProblem(userId, challengeId, questionId) {
+  const key = runLogKey(userId, challengeId, questionId);
+  const now = Date.now();
+  const stamps = pruneRunStamps(await readRunStamps(key), now);
+  if (stamps.length >= RUN_LIMIT_PER_HOUR) {
+    throw appError(
+      "You can run this problem up to 2 times per hour. Try again later.",
+      "RUN_LIMIT",
+      429
+    );
+  }
+  stamps.push(now);
+  const next = await writeRunStamps(key, stamps);
+  return Math.max(0, RUN_LIMIT_PER_HOUR - next.length);
 }
 
 function appError(message, code, status = 400) {
@@ -137,7 +216,7 @@ function istWeekWindow(weekKey) {
 }
 
 function boardCacheKey(period, periodKey) {
-  return `rv:practice-board:${period}:${periodKey || "all"}:v1`;
+  return `rv:practice-board:${period}:${periodKey || "all"}:v2`;
 }
 
 export async function invalidatePracticeBoardCache() {
@@ -262,19 +341,20 @@ function visibleTestCasesFromQuestion(testCases) {
     }));
 }
 
-function publicProblem(p, attempt = null, questionDoc = null) {
-  // Always advertise all runner languages (do not narrow from DB metadata).
-  const langs = ["python", "cpp", "java"];
+function publicProblem(p, attempt = null, questionDoc = null, extras = {}) {
+  const langs = [CHALLENGE_LANGUAGE];
   const starter = questionDoc?.dsaMetadata?.starterCode || null;
   const complexity = questionDoc?.complexity;
   const hasComplexity = Boolean(
     complexity && (String(complexity.time || "").trim() || String(complexity.space || "").trim())
   );
+  const passScore = attempt ? Number(attempt.score) || 0 : null;
+  const awarded = attempt == null ? null : awardedForAttempt(attempt, p);
   return {
     questionId: p.questionId,
     title: p.title,
     difficulty: p.difficulty,
-    points: p.points,
+    points: problemMaxPoints(p),
     topics: p.topics || [],
     question: questionDoc?.question || "",
     questionUrl: String(questionDoc?.url || "").trim(),
@@ -288,9 +368,14 @@ function publicProblem(p, attempt = null, questionDoc = null) {
           space: String(complexity.space || "").trim(),
         }
       : null,
-    myBestScore: attempt?.score ?? null,
+    myPassScore: passScore,
+    myBestScore: awarded,
+    myAwardedPoints: awarded,
+    submitted: Boolean(attempt),
     mySubmittedAt: attempt?.submittedAt || null,
     myLanguage: attempt?.language || null,
+    runsRemaining: extras.runsRemaining ?? RUN_LIMIT_PER_HOUR,
+    runLimitPerHour: RUN_LIMIT_PER_HOUR,
   };
 }
 
@@ -302,18 +387,14 @@ async function loadQuestionDocs(questionIds) {
   return map;
 }
 
-/** Prefer highest score; tie-break by latest submission. */
-function pickBestAttempt(attempts = []) {
+/** First submitted solution is the counted attempt. */
+function pickFirstAttempt(attempts = []) {
   if (!attempts.length) return null;
-  return attempts.reduce((best, cur) => {
-    if (!best) return cur;
-    const bs = Number(best.score) || 0;
-    const cs = Number(cur.score) || 0;
-    if (cs > bs) return cur;
-    if (cs < bs) return best;
-    const bt = new Date(best.submittedAt || 0).getTime();
-    const ct = new Date(cur.submittedAt || 0).getTime();
-    return ct >= bt ? cur : best;
+  return attempts.reduce((first, cur) => {
+    if (!first) return cur;
+    const ft = new Date(first.submittedAt || first.createdAt || 0).getTime();
+    const ct = new Date(cur.submittedAt || cur.createdAt || 0).getTime();
+    return ct < ft ? cur : first;
   }, null);
 }
 
@@ -355,15 +436,21 @@ async function enrichChallengeForUser(doc, userId) {
     byQuestion.get(qid).push(a);
   }
 
-  const problems = (doc.problems || []).map((p) =>
-    publicProblem(
-      p,
-      pickBestAttempt(byQuestion.get(String(p.questionId)) || []),
-      qmap.get(String(p.questionId))
-    )
+  const problems = await Promise.all(
+    (doc.problems || []).map(async (p) => {
+      const runsRemaining = userId
+        ? await remainingRunsForProblem(userId, String(doc._id), String(p.questionId))
+        : RUN_LIMIT_PER_HOUR;
+      return publicProblem(
+        p,
+        pickFirstAttempt(byQuestion.get(String(p.questionId)) || []),
+        qmap.get(String(p.questionId)),
+        { runsRemaining }
+      );
+    })
   );
-  const solvedCount = problems.filter((p) => p.myBestScore != null && p.myBestScore > 0).length;
-  const myPoints = problems.reduce((s, p) => s + (Number(p.myBestScore) || 0), 0);
+  const solvedCount = problems.filter((p) => p.submitted && Number(p.myAwardedPoints) > 0).length;
+  const myPoints = problems.reduce((s, p) => s + (Number(p.myAwardedPoints) || 0), 0);
 
   return {
     id: String(doc._id),
@@ -455,7 +542,7 @@ export async function runChallengePreview(input = {}) {
   const challengeId = toSafeString(input.challengeId);
   const questionId = toSafeString(input.questionId);
   const code = toSafeString(input.code);
-  const language = normalizeExecutionLanguage(input.language || "python");
+  const language = assertChallengeLanguage(input.language || CHALLENGE_LANGUAGE);
 
   if (!code) throw appError("Code is required", "CODE_REQUIRED");
 
@@ -464,13 +551,15 @@ export async function runChallengePreview(input = {}) {
   if (last && Date.now() - last < PREVIEW_COOLDOWN_MS) {
     throw appError("Please wait before running another preview", "COOLDOWN", 429);
   }
-  previewCooldown.set(cooldownKey, Date.now());
 
-  const { question } = await loadChallengeProblem(challengeId, questionId);
+  const { challenge, problem, question } = await loadChallengeProblem(challengeId, questionId);
   const cases = visibleCases(question.testCases);
   if (cases.length === 0) {
     throw appError("No visible test cases for preview", "NO_TESTS");
   }
+
+  const runsRemaining = await consumeRunForProblem(actor.userId, String(challenge._id), questionId);
+  previewCooldown.set(cooldownKey, Date.now());
 
   const execution = await executeCode({
     language,
@@ -478,12 +567,17 @@ export async function runChallengePreview(input = {}) {
     testCases: cases,
     functionSignature: question.dsaMetadata?.functionSignature || "",
   });
+  const passScore = scoreFromExecution(execution);
 
   return {
     success: true,
     mode: "preview",
     language,
-    score: scoreFromExecution(execution),
+    score: awardedPointsFromScore(passScore, problem),
+    passScore,
+    maxPoints: problemMaxPoints(problem),
+    runsRemaining,
+    runLimitPerHour: RUN_LIMIT_PER_HOUR,
     execution: {
       status: execution.status,
       passedCount: execution.passedCount,
@@ -576,12 +670,28 @@ export async function submitChallengeSolution(input = {}) {
   const challengeId = toSafeString(input.challengeId);
   const questionId = toSafeString(input.questionId);
   const code = toSafeString(input.code);
-  const language = normalizeExecutionLanguage(input.language || "python");
+  const language = assertChallengeLanguage(input.language || CHALLENGE_LANGUAGE);
   if (!code) throw appError("Code is required", "CODE_REQUIRED");
 
   await ensureAttemptIndexes();
 
-  const { challenge, question } = await loadChallengeProblem(challengeId, questionId);
+  const { challenge, problem, question } = await loadChallengeProblem(challengeId, questionId);
+  const existing = await PracticeChallengeAttempt.findOne({
+    challengeId: challenge._id,
+    questionId,
+    userId: actor.userId,
+    status: "submitted",
+  })
+    .sort({ submittedAt: 1 })
+    .lean();
+  if (existing) {
+    throw appError(
+      "This problem is already submitted. Only the first submitted solution is counted.",
+      "ALREADY_SUBMITTED",
+      409
+    );
+  }
+
   const cases = allCases(question.testCases);
   if (cases.length === 0) throw appError("No test cases for this problem", "NO_TESTS");
 
@@ -594,18 +704,8 @@ export async function submitChallengeSolution(input = {}) {
   });
   const timeMs = Date.now() - started;
   const score = scoreFromExecution(execution);
+  const awardedPoints = awardedPointsFromScore(score, problem);
 
-  const prior = await PracticeChallengeAttempt.find({
-    challengeId: challenge._id,
-    questionId,
-    userId: actor.userId,
-    status: "submitted",
-  })
-    .select("score")
-    .lean();
-  const previousScore = prior.reduce((m, a) => Math.max(m, Number(a.score) || 0), 0);
-
-  // Always append this submission (history keeps every answer).
   const attempt = await PracticeChallengeAttempt.create({
     challengeId: challenge._id,
     questionId,
@@ -613,6 +713,7 @@ export async function submitChallengeSolution(input = {}) {
     language,
     code,
     score,
+    awardedPoints,
     weightedPassRate: Number(execution.weightedPassRate) || 0,
     passedVisible: Number(execution.visiblePassedCount) || 0,
     passedHidden: Number(execution.hiddenPassedCount) || 0,
@@ -624,14 +725,12 @@ export async function submitChallengeSolution(input = {}) {
     submittedAt: new Date(),
   });
 
-  const bestScore = Math.max(score, previousScore);
-
   await updateUserStatsAfterSubmit({
     actor,
     challenge,
     questionId,
-    newScore: bestScore,
-    previousScore,
+    newScore: awardedPoints,
+    previousScore: 0,
   });
   await invalidatePracticeBoardCache();
 
@@ -658,13 +757,15 @@ export async function submitChallengeSolution(input = {}) {
     success: true,
     mode: "submit",
     language,
-    /** This submission's score (may be lower than best on a worse re-submit). */
-    score,
-    /** Highest score across all submissions for this user/problem. */
-    bestScore,
+    /** Awarded challenge points for this first (and only) submission. */
+    score: awardedPoints,
+    passScore: score,
+    maxPoints: problemMaxPoints(problem),
+    bestScore: awardedPoints,
     attemptId: String(attempt._id),
-    improved: score > previousScore,
-    keptBest: score < previousScore,
+    improved: awardedPoints > 0,
+    keptBest: false,
+    submitted: true,
     execution: {
       status: execution.status,
       passedCount: execution.passedCount,
@@ -688,40 +789,64 @@ export async function submitChallengeSolution(input = {}) {
   };
 }
 
-/** Sum of max score per (user, challenge, question) so re-submits don't inflate points. */
-function bestPointsAggregate(match) {
-  return [
-    { $match: match },
-    {
-      $group: {
-        _id: {
-          userId: "$userId",
-          challengeId: "$challengeId",
-          questionId: "$questionId",
-        },
-        score: { $max: "$score" },
-      },
-    },
-    { $group: { _id: "$_id.userId", points: { $sum: "$score" } } },
-    { $sort: { points: -1 } },
-    { $limit: BOARD_TOP_N },
-  ];
+function problemPointsLookup(challenges) {
+  const map = new Map();
+  for (const ch of challenges || []) {
+    for (const p of ch.problems || []) {
+      map.set(`${String(ch._id)}:${String(p.questionId)}`, p);
+    }
+  }
+  return map;
+}
+
+function awardedForAttempt(attempt, problem) {
+  const stored = Number(attempt?.awardedPoints);
+  if (attempt && attempt.awardedPoints != null && Number.isFinite(stored)) {
+    return Math.max(0, stored);
+  }
+  return awardedPointsFromScore(attempt?.score, problem);
+}
+
+/** First submission per user/problem, scored against the problem's assigned points. */
+async function firstSubmissionPointsByUser(challenges, { limit = BOARD_TOP_N } = {}) {
+  const ids = (challenges || []).map((c) => c._id).filter(Boolean);
+  if (ids.length === 0) return [];
+  const lookup = problemPointsLookup(challenges);
+  const attempts = await PracticeChallengeAttempt.find({
+    challengeId: { $in: ids },
+    status: "submitted",
+  })
+    .sort({ submittedAt: 1, createdAt: 1 })
+    .select("userId challengeId questionId score awardedPoints submittedAt createdAt")
+    .lean();
+
+  const seen = new Set();
+  const totals = new Map();
+  for (const attempt of attempts) {
+    const key = `${attempt.userId}:${String(attempt.challengeId)}:${String(attempt.questionId)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const problem = lookup.get(`${String(attempt.challengeId)}:${String(attempt.questionId)}`);
+    const pts = awardedForAttempt(attempt, problem);
+    totals.set(attempt.userId, (totals.get(attempt.userId) || 0) + pts);
+  }
+
+  return [...totals.entries()]
+    .map(([userId, points]) => ({ userId, points }))
+    .sort((a, b) => b.points - a.points)
+    .slice(0, Math.max(1, Number(limit) || BOARD_TOP_N));
 }
 
 async function periodPointsForBoard(period) {
   const dayKey = istDayKey();
   const weekKey = istWeekKey();
   if (period === "daily") {
-    // Prefer attempts on today's daily challenge for accuracy
     const daily = await PracticeChallenge.findOne({ kind: "daily", periodKey: dayKey }).lean();
     if (!daily) return { periodKey: dayKey, rows: [] };
-    const agg = await PracticeChallengeAttempt.aggregate(
-      bestPointsAggregate({ challengeId: daily._id })
-    );
-    return { periodKey: dayKey, rows: agg.map((r) => ({ userId: r._id, points: r.points })) };
+    const rows = await firstSubmissionPointsByUser([daily]);
+    return { periodKey: dayKey, rows };
   }
   if (period === "weekly") {
-    // All daily challenges this week + weekly set
     const weekWindow = istWeekWindow(weekKey);
     const challenges = await PracticeChallenge.find({
       $or: [
@@ -732,31 +857,41 @@ async function periodPointsForBoard(period) {
         },
       ],
     })
-      .select("_id")
+      .select("_id problems")
       .lean();
-    const ids = challenges.map((c) => c._id);
-    if (ids.length === 0) return { periodKey: weekKey, rows: [] };
-    const agg = await PracticeChallengeAttempt.aggregate(
-      bestPointsAggregate({ challengeId: { $in: ids } })
-    );
-    return { periodKey: weekKey, rows: agg.map((r) => ({ userId: r._id, points: r.points })) };
+    if (challenges.length === 0) return { periodKey: weekKey, rows: [] };
+    const rows = await firstSubmissionPointsByUser(challenges);
+    return { periodKey: weekKey, rows };
   }
-  // all-time from stats
-  const stats = await UserPracticeStats.find({})
-    .sort({ pointsTotal: -1 })
-    .limit(BOARD_TOP_N)
-    .select("userId displayName email pointsTotal currentStreak solvesTotal")
+
+  const challengeIds = await PracticeChallengeAttempt.distinct("challengeId", {
+    status: "submitted",
+  });
+  const challenges = challengeIds.length
+    ? await PracticeChallenge.find({ _id: { $in: challengeIds } })
+        .select("_id problems")
+        .lean()
+    : [];
+  const pointRows = await firstSubmissionPointsByUser(challenges, { limit: BOARD_TOP_N });
+  const stats = await UserPracticeStats.find({
+    userId: { $in: pointRows.map((r) => r.userId) },
+  })
+    .select("userId displayName email currentStreak solvesTotal")
     .lean();
+  const statsMap = new Map(stats.map((s) => [s.userId, s]));
   return {
     periodKey: "all",
-    rows: stats.map((s) => ({
-      userId: s.userId,
-      points: s.pointsTotal || 0,
-      displayName: s.displayName,
-      email: s.email,
-      currentStreak: s.currentStreak,
-      solvesTotal: s.solvesTotal,
-    })),
+    rows: pointRows.map((r) => {
+      const s = statsMap.get(r.userId);
+      return {
+        userId: r.userId,
+        points: r.points,
+        displayName: s?.displayName,
+        email: s?.email,
+        currentStreak: s?.currentStreak,
+        solvesTotal: s?.solvesTotal,
+      };
+    }),
   };
 }
 
@@ -845,25 +980,12 @@ export async function getMyPracticeRank(input = {}) {
   let rank = mine?.rank || null;
 
   if (!mine) {
-    // compute points even if outside top N
-    if (period === "all") {
-      const stats = await UserPracticeStats.findOne({ userId: actor.userId }).lean();
-      points = stats?.pointsTotal || 0;
-      if (points > 0) {
-        const better = await UserPracticeStats.countDocuments({ pointsTotal: { $gt: points } });
-        rank = better + 1;
-      }
-    } else {
-      const { rows } = await periodPointsForBoard(period);
-      const row = rows.find((r) => r.userId === actor.userId);
-      points = row?.points || 0;
-      // Full count for rank
-      // Re-aggregate without limit for rank — approximate via recount
-      if (points > 0) {
-        const full = await periodPointsForBoard(period); // already top N only
-        const idx = full.rows.findIndex((r) => r.userId === actor.userId);
-        rank = idx >= 0 ? idx + 1 : null;
-      }
+    const { rows } = await periodPointsForBoard(period);
+    const row = rows.find((r) => r.userId === actor.userId);
+    points = row?.points || 0;
+    if (points > 0) {
+      const idx = rows.findIndex((r) => r.userId === actor.userId);
+      rank = idx >= 0 ? idx + 1 : null;
     }
   }
 
@@ -896,7 +1018,8 @@ export async function getMyPracticeRank(input = {}) {
 }
 
 /**
- * Past daily/weekly submissions for the signed-in user (every submit, newest first).
+ * Past daily/weekly submissions for the signed-in user.
+ * Only the first submitted solution is counted for each problem.
  * @param {{ user: object, kind?: string, limit?: number }} input
  */
 export async function getMyPracticeHistory(input = {}) {
@@ -912,8 +1035,7 @@ export async function getMyPracticeHistory(input = {}) {
     userId: actor.userId,
     status: "submitted",
   })
-    .sort({ submittedAt: -1 })
-    .limit(500)
+    .sort({ submittedAt: 1, createdAt: 1 })
     .lean();
 
   if (attempts.length === 0) {
@@ -954,16 +1076,20 @@ export async function getMyPracticeHistory(input = {}) {
         questionId: attempt.questionId,
         title: meta?.title || attempt.questionId,
         difficulty: meta?.difficulty || "",
-        points: meta?.points ?? 100,
+        points: problemMaxPoints(meta || { points: 100 }),
+        meta: meta || { points: 100 },
         submissions: [],
       });
     }
 
-    entry.problemMap.get(qid).submissions.push({
+    const problemEntry = entry.problemMap.get(qid);
+    problemEntry.submissions.push({
       attemptId: String(attempt._id),
       language: attempt.language || "python",
       code: attempt.code || "",
-      score: attempt.score ?? 0,
+      passScore: attempt.score ?? 0,
+      score: awardedForAttempt(attempt, problemEntry.meta),
+      awardedPoints: awardedForAttempt(attempt, problemEntry.meta),
       submittedAt: attempt.submittedAt || attempt.updatedAt || null,
       weightedPassRate: attempt.weightedPassRate ?? null,
       passedVisible: attempt.passedVisible ?? 0,
@@ -977,20 +1103,21 @@ export async function getMyPracticeHistory(input = {}) {
     .map((entry) => {
       const problems = [...entry.problemMap.values()].map((p) => {
         const submissions = [...p.submissions].sort(
-          (a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0)
+          (a, b) => new Date(a.submittedAt || 0) - new Date(b.submittedAt || 0)
         );
-        const bestScore = submissions.reduce(
-          (m, s) => Math.max(m, Number(s.score) || 0),
-          0
-        );
+        const first = submissions[0] || null;
+        const counted = first
+          ? [{ ...first, counted: true }]
+          : [];
+        const bestScore = Number(first?.awardedPoints) || 0;
         return {
           questionId: p.questionId,
           title: p.title,
           difficulty: p.difficulty,
           points: p.points,
           bestScore,
-          submissionCount: submissions.length,
-          submissions,
+          submissionCount: counted.length,
+          submissions: counted,
         };
       });
       problems.sort((a, b) => {

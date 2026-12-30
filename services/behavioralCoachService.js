@@ -97,6 +97,40 @@ function toSafeString(value, fallback = "") {
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
 }
 
+export function isCoachAttemptEvaluated(row) {
+  if (!row || typeof row !== "object") return false;
+  if (row.evaluated === false) return false;
+  if (row.evaluated === true) return true;
+  return Number.isFinite(Number(row.score));
+}
+
+function coachAnswerTip(focus) {
+  const theme = normalizeFocus(focus);
+  const themeLabel =
+    THEME_QUESTION_GUIDANCE[theme]?.label || THEME_QUESTION_GUIDANCE.general.label;
+  const roundAbout = resolveRoundAbout("HR", theme);
+  return isWhyCompanyFocus(theme)
+    ? `Theme: ${themeLabel}. Use Motivation, Fit, Evidence, and Aspiration — not a past STAR story. Focus: ${roundAbout}.`
+    : `Theme: ${themeLabel}. Answer in STAR boxes — Situation, Task, Action, Result (+ optional Reflection). Focus: ${roundAbout}.`;
+}
+
+function serializeExpectedPoints(points) {
+  return (Array.isArray(points) ? points : [])
+    .map((point) => {
+      if (!point || typeof point !== "object") return null;
+      const text = toSafeString(point.text);
+      if (!text) return null;
+      return {
+        text,
+        category: toSafeString(point.category, "coverage") || "coverage",
+        expectedAnswerMode: "story",
+        importance: toSafeString(point.importance, "mustHave") || "mustHave",
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
 function clamp01(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
@@ -858,9 +892,6 @@ export async function startBehavioralCoachPractice(input = {}) {
   }
 
   const focus = normalizeFocus(input.focus);
-  const roundAbout = resolveRoundAbout("HR", focus);
-  const themeLabel =
-    THEME_QUESTION_GUIDANCE[focus]?.label || THEME_QUESTION_GUIDANCE.general.label;
 
   const generated = await generateThemeLockedQuestion(focus);
 
@@ -885,15 +916,81 @@ export async function startBehavioralCoachPractice(input = {}) {
     evaluationStrategy: "behavioral_llm",
   });
 
-  const answerTip = isWhyCompanyFocus(focus)
-    ? `Theme: ${themeLabel}. Use Motivation, Fit, Evidence, and Aspiration — not a past STAR story. Focus: ${roundAbout}.`
-    : `Theme: ${themeLabel}. Answer in STAR boxes — Situation, Task, Action, Result (+ optional Reflection). Focus: ${roundAbout}.`;
-
-  return {
+  const attempt = await persistGeneratedCoachAttempt({
+    userId,
     practiceId,
     focus,
     question,
-    tip: answerTip,
+    expectedPoints,
+  });
+
+  return {
+    practiceId,
+    attemptId: String(attempt._id),
+    focus,
+    question,
+    tip: coachAnswerTip(focus),
+    evaluated: false,
+  };
+}
+
+/**
+ * Re-open a generated question that has not been evaluated yet.
+ * Does not consume another free-tier credit or hourly generation slot.
+ * @param {{ userId: string, attemptId: string }} input
+ */
+export async function resumeBehavioralCoachAttempt(input = {}) {
+  const userId = toSafeString(input.userId);
+  const attemptId = toSafeString(input.attemptId);
+  if (!userId) {
+    const err = new Error("Unauthorized");
+    err.code = "UNAUTHORIZED";
+    throw err;
+  }
+  if (!attemptId) {
+    const err = new Error("attemptId is required");
+    err.code = "INVALID_ID";
+    throw err;
+  }
+
+  const attempt = await BehavioralCoachAttempt.findOne({ _id: attemptId, userId }).lean();
+  if (!attempt) {
+    const err = new Error("Practice not found.");
+    err.code = "PRACTICE_NOT_FOUND";
+    throw err;
+  }
+  if (isCoachAttemptEvaluated(attempt)) {
+    const err = new Error("This question has already been evaluated.");
+    err.code = "ALREADY_EVALUATED";
+    throw err;
+  }
+
+  const focus = normalizeFocus(attempt.focus);
+  const question = toSafeString(attempt.question);
+  const practiceId = toSafeString(attempt.practiceId);
+  const expectedPoints = ensureExpectedPoints(attempt.expectedPoints, focus);
+  if (!question || !practiceId) {
+    const err = new Error("Practice expired or not found. Start a new question.");
+    err.code = "PRACTICE_NOT_FOUND";
+    throw err;
+  }
+
+  await savePractice(practiceId, {
+    userId,
+    focus,
+    question,
+    expectedPoints,
+    questionId: "",
+    evaluationStrategy: "behavioral_llm",
+  });
+
+  return {
+    practiceId,
+    attemptId: String(attempt._id),
+    focus,
+    question,
+    tip: coachAnswerTip(focus),
+    evaluated: false,
   };
 }
 
@@ -915,10 +1012,15 @@ export async function evaluateBehavioralCoachPractice(input = {}) {
     err.code = "INVALID_PRACTICE";
     throw err;
   }
-  const practice = await loadPractice(practiceId);
+  const practice = await loadPracticeForEvaluation(userId, practiceId);
   if (!practice || practice.userId !== userId) {
     const err = new Error("Practice expired or not found. Start a new question.");
     err.code = "PRACTICE_NOT_FOUND";
+    throw err;
+  }
+  if (practice.alreadyEvaluated) {
+    const err = new Error("This question has already been evaluated.");
+    err.code = "ALREADY_EVALUATED";
     throw err;
   }
 
@@ -982,28 +1084,104 @@ export async function evaluateBehavioralCoachPractice(input = {}) {
   return result;
 }
 
-async function persistCoachAttempt(userId, result) {
+async function persistGeneratedCoachAttempt({
+  userId,
+  practiceId,
+  focus,
+  question,
+  expectedPoints,
+}) {
   try {
-    await BehavioralCoachAttempt.create({
+    return await BehavioralCoachAttempt.create({
       userId,
-      practiceId: result.practiceId,
-      focus: normalizeFocus(result.focus),
-      question: toSafeString(result.question).slice(0, 2000),
-      answer: toSafeString(result.answer).slice(0, 12000),
-      score: Math.max(0, Math.min(10, Number(result.score) || 0)),
-      feedback: toSafeString(result.feedback).slice(0, 8000),
-      verdict: toSafeString(result.verdict).slice(0, 120),
-      starBreakdown: Array.isArray(result.starBreakdown) ? result.starBreakdown : [],
-      coachingHints: Array.isArray(result.coachingHints)
-        ? result.coachingHints.slice(0, 8)
-        : [],
-      matchedRubricPoints: Array.isArray(result.matchedRubricPoints)
-        ? result.matchedRubricPoints.slice(0, 8)
-        : [],
-      missingRubricPoints: Array.isArray(result.missingRubricPoints)
-        ? result.missingRubricPoints.slice(0, 8)
-        : [],
+      practiceId,
+      focus: normalizeFocus(focus),
+      question: toSafeString(question).slice(0, 2000),
+      expectedPoints: serializeExpectedPoints(expectedPoints),
+      evaluated: false,
+      evaluatedAt: null,
+      answer: "",
+      score: null,
+      feedback: "",
+      verdict: "",
+      starBreakdown: [],
+      coachingHints: [],
+      matchedRubricPoints: [],
+      missingRubricPoints: [],
     });
+  } catch (err) {
+    const persistErr = new Error("Could not save the generated question. Please try again.");
+    persistErr.code = "PERSIST_FAILED";
+    persistErr.cause = err;
+    throw persistErr;
+  }
+}
+
+async function loadPracticeForEvaluation(userId, practiceId) {
+  const live = await loadPractice(practiceId);
+  if (live && live.userId === userId) {
+    const existing = await BehavioralCoachAttempt.findOne({ userId, practiceId }).lean();
+    if (existing && isCoachAttemptEvaluated(existing)) {
+      return { ...live, alreadyEvaluated: true };
+    }
+    return live;
+  }
+
+  const attempt = await BehavioralCoachAttempt.findOne({ userId, practiceId }).lean();
+  if (!attempt) return null;
+  if (isCoachAttemptEvaluated(attempt)) {
+    return {
+      userId,
+      practiceId,
+      alreadyEvaluated: true,
+    };
+  }
+
+  const restored = {
+    userId,
+    focus: normalizeFocus(attempt.focus),
+    question: toSafeString(attempt.question),
+    expectedPoints: ensureExpectedPoints(attempt.expectedPoints, attempt.focus),
+    questionId: "",
+    evaluationStrategy: "behavioral_llm",
+  };
+  await savePractice(practiceId, restored);
+  return restored;
+}
+
+async function persistCoachAttempt(userId, result) {
+  const payload = {
+    userId,
+    practiceId: result.practiceId,
+    focus: normalizeFocus(result.focus),
+    question: toSafeString(result.question).slice(0, 2000),
+    evaluated: true,
+    evaluatedAt: new Date(),
+    answer: toSafeString(result.answer).slice(0, 12000),
+    score: Math.max(0, Math.min(10, Number(result.score) || 0)),
+    feedback: toSafeString(result.feedback).slice(0, 8000),
+    verdict: toSafeString(result.verdict).slice(0, 120),
+    starBreakdown: Array.isArray(result.starBreakdown) ? result.starBreakdown : [],
+    coachingHints: Array.isArray(result.coachingHints)
+      ? result.coachingHints.slice(0, 8)
+      : [],
+    matchedRubricPoints: Array.isArray(result.matchedRubricPoints)
+      ? result.matchedRubricPoints.slice(0, 8)
+      : [],
+    missingRubricPoints: Array.isArray(result.missingRubricPoints)
+      ? result.missingRubricPoints.slice(0, 8)
+      : [],
+  };
+
+  try {
+    const updated = await BehavioralCoachAttempt.findOneAndUpdate(
+      { userId, practiceId: result.practiceId },
+      { $set: payload },
+      { new: true }
+    );
+    if (!updated) {
+      await BehavioralCoachAttempt.create(payload);
+    }
   } catch (err) {
     console.warn("[behavioralCoach] persist attempt failed:", err?.message || err);
   }
@@ -1038,7 +1216,8 @@ export async function getBehavioralCoachAnalytics(input = {}) {
     .lean();
 
   const chronological = [...rows].reverse();
-  const scores = chronological.map((r) => Number(r.score)).filter(Number.isFinite);
+  const evaluatedRows = chronological.filter((row) => isCoachAttemptEvaluated(row));
+  const scores = evaluatedRows.map((r) => Number(r.score)).filter(Number.isFinite);
 
   const starTotals = {
     situation: [],
@@ -1058,7 +1237,7 @@ export async function getBehavioralCoachAnalytics(input = {}) {
     evidence: "result",
     aspiration: "reflection",
   };
-  for (const row of chronological) {
+  for (const row of evaluatedRows) {
     for (const dim of row.starBreakdown || []) {
       const fromId = dim?.id && Array.isArray(starTotals[dim.id]) ? dim.id : null;
       const fromLabel = labelToId[toSafeString(dim?.label).toLowerCase()] || null;
@@ -1070,7 +1249,7 @@ export async function getBehavioralCoachAnalytics(input = {}) {
   }
 
   const byFocusMap = new Map();
-  for (const row of chronological) {
+  for (const row of evaluatedRows) {
     const focus = normalizeFocus(row.focus);
     const cur = byFocusMap.get(focus) || { focus, count: 0, scoreSum: 0 };
     cur.count += 1;
@@ -1087,9 +1266,32 @@ export async function getBehavioralCoachAnalytics(input = {}) {
     }))
     .sort((a, b) => b.count - a.count);
 
+  const serializeAttempt = (row) => {
+    const evaluated = isCoachAttemptEvaluated(row);
+    return {
+      id: String(row._id),
+      practiceId: row.practiceId,
+      focus: row.focus,
+      question: row.question,
+      evaluated,
+      answer: evaluated ? row.answer : "",
+      score: evaluated ? row.score : null,
+      feedback: evaluated ? row.feedback : "",
+      verdict: evaluated ? row.verdict : "",
+      starBreakdown: evaluated ? row.starBreakdown || [] : [],
+      coachingHints: evaluated ? row.coachingHints || [] : [],
+      createdAt: row.createdAt,
+      evaluatedAt: evaluated ? row.evaluatedAt || row.updatedAt || null : null,
+    };
+  };
+
+  const pendingAttempts = rows.filter((row) => !isCoachAttemptEvaluated(row)).map(serializeAttempt);
+
   return {
     summary: {
       totalAttempts: rows.length,
+      evaluatedAttempts: evaluatedRows.length,
+      pendingAttempts: pendingAttempts.length,
       averageScore: avg(scores),
       latestScore: scores.length ? scores[scores.length - 1] : null,
       averageStar: {
@@ -1101,25 +1303,14 @@ export async function getBehavioralCoachAnalytics(input = {}) {
       },
     },
     byFocus,
-    progress: chronological.map((row) => ({
+    progress: evaluatedRows.map((row) => ({
       practiceId: row.practiceId,
       focus: row.focus,
       score: row.score,
-      createdAt: row.createdAt,
+      createdAt: row.evaluatedAt || row.createdAt,
     })),
-    attempts: rows.map((row) => ({
-      id: String(row._id),
-      practiceId: row.practiceId,
-      focus: row.focus,
-      question: row.question,
-      answer: row.answer,
-      score: row.score,
-      feedback: row.feedback,
-      verdict: row.verdict,
-      starBreakdown: row.starBreakdown || [],
-      coachingHints: row.coachingHints || [],
-      createdAt: row.createdAt,
-    })),
+    pendingAttempts,
+    attempts: rows.map(serializeAttempt),
   };
 }
 
@@ -1133,8 +1324,14 @@ export async function deleteBehavioralCoachAttemptForUser(userId, attemptId) {
   if (!uid || !id) {
     return { deleted: false, deletedCount: 0, attemptId: null };
   }
+  const existing = await BehavioralCoachAttempt.findOne({ _id: id, userId: uid })
+    .select("practiceId")
+    .lean();
   const result = await BehavioralCoachAttempt.deleteOne({ _id: id, userId: uid });
   const deletedCount = Number(result?.deletedCount) || 0;
+  if (deletedCount > 0 && existing?.practiceId) {
+    await deletePractice(existing.practiceId);
+  }
   return {
     deleted: deletedCount > 0,
     deletedCount,

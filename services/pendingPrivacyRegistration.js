@@ -1,10 +1,16 @@
 import jwt from "jsonwebtoken";
 import { config } from "../config/constants.js";
-import { PRIVACY_POLICY_VERSION } from "../config/privacyPolicy.js";
+import {
+  PRIVACY_POLICY_VERSION,
+  TERMS_VERSION,
+} from "../config/privacyPolicy.js";
 import User1 from "../models/User1.js";
 import { sendWelcomeEmailWebhook } from "./webhookService.js";
 import { recordDauActivitySafe } from "./dau/recordDauActivity.js";
-import { buildPrivacyConsentStatus } from "./privacyConsentService.js";
+import {
+  buildPrivacyConsentStatus,
+  buildTermsConsentStatus,
+} from "./privacyConsentService.js";
 import { buildAgeConfirmationStatus } from "./ageConfirmationService.js";
 
 export const PENDING_PRIVACY_COOKIE = "pending_privacy_registration";
@@ -82,6 +88,7 @@ export function verifyPendingPrivacyRegistration(token) {
 export async function completePendingPrivacyRegistration({
   token,
   privacyPolicyVersion,
+  termsVersion,
   age18Confirmed = false,
 }) {
   const pending = verifyPendingPrivacyRegistration(token);
@@ -90,7 +97,13 @@ export async function completePendingPrivacyRegistration({
   }
 
   const version = String(privacyPolicyVersion || "").trim();
-  if (!version || version !== PRIVACY_POLICY_VERSION) {
+  const terms = String(termsVersion || "").trim();
+  if (
+    !version ||
+    version !== PRIVACY_POLICY_VERSION ||
+    !terms ||
+    terms !== TERMS_VERSION
+  ) {
     return { ok: false, reason: "version_mismatch" };
   }
 
@@ -114,6 +127,8 @@ export async function completePendingPrivacyRegistration({
     existing.age18PlusConfirmedAt = existing.age18PlusConfirmedAt || now;
     existing.privacyConsentAcceptedAt = now;
     existing.privacyPolicyVersion = version;
+    existing.termsAcceptedAt = now;
+    existing.termsVersion = terms;
     if (!existing.role) existing.role = "student";
     await existing.save();
     recordDauActivitySafe(existing, { action: "login" });
@@ -121,6 +136,7 @@ export async function completePendingPrivacyRegistration({
       ok: true,
       user: existing,
       privacyConsent: buildPrivacyConsentStatus(existing),
+      termsConsent: buildTermsConsentStatus(existing),
       ageConfirmation: buildAgeConfirmationStatus(existing),
     };
   }
@@ -139,6 +155,8 @@ export async function completePendingPrivacyRegistration({
     age18PlusConfirmedAt: now,
     privacyConsentAcceptedAt: now,
     privacyPolicyVersion: version,
+    termsAcceptedAt: now,
+    termsVersion: terms,
   }).save();
 
   if (pending.sendWelcome) {
@@ -156,6 +174,7 @@ export async function completePendingPrivacyRegistration({
     ok: true,
     user,
     privacyConsent: buildPrivacyConsentStatus(user),
+    termsConsent: buildTermsConsentStatus(user),
     ageConfirmation: buildAgeConfirmationStatus(user),
   };
 }

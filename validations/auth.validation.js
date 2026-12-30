@@ -25,7 +25,9 @@ export const blockedLoginInterestSchema = Joi.object({
 /** Affirmative DPDP privacy-notice acceptance for the general platform. */
 export const privacyConsentAcceptSchema = Joi.object({
   privacyPolicyVersion: Joi.string().trim().min(1).max(64).required(),
+  termsVersion: Joi.string().trim().min(1).max(64).required(),
   accepted: Joi.boolean().valid(true).required(),
+  termsAccepted: Joi.boolean().valid(true).required(),
   /** Sent together with the privacy notice when the user has not confirmed 18+ yet. */
   age18Confirmed: Joi.boolean().valid(true).optional(),
 }).unknown(false);
@@ -38,7 +40,9 @@ export const age18PlusConfirmSchema = Joi.object({
 /** Complete deferred general registration after Privacy Policy Accept & Continue. */
 export const completePendingPrivacySchema = Joi.object({
   privacyPolicyVersion: Joi.string().trim().min(1).max(64).required(),
+  termsVersion: Joi.string().trim().min(1).max(64).required(),
   accepted: Joi.boolean().valid(true).required(),
+  termsAccepted: Joi.boolean().valid(true).required(),
   /** 18+ affirmation captured on the same consent screen (after Google sign-in). */
   age18Confirmed: Joi.boolean().valid(true).required(),
 }).unknown(false);

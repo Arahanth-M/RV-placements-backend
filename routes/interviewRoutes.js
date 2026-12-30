@@ -11,6 +11,7 @@ import {
 import { getCompanyPlatformDetailById } from "../services/companyPlatformDetailService.js";
 import {
   startBehavioralCoachPractice,
+  resumeBehavioralCoachAttempt,
   evaluateBehavioralCoachPractice,
   getBehavioralCoachAnalytics,
   deleteBehavioralCoachAttemptForUser,
@@ -47,6 +48,7 @@ import {
   interviewSlotStatusSchema,
   behavioralCoachStartSchema,
   behavioralCoachEvaluateSchema,
+  behavioralCoachResumeSchema,
   peerSessionCreateSchema,
   peerSessionJoinSchema,
   peerSessionRequestActionSchema,
@@ -2431,11 +2433,58 @@ router.post(
       if (code === "QUESTION_UNAVAILABLE") {
         return res.status(503).json({ error: error.message, code });
       }
+      if (code === "PERSIST_FAILED") {
+        return res.status(500).json({ error: error.message, code });
+      }
       console.error("[behavioral-coach] start failed:", error?.message || error);
       return res.status(500).json({ error: "Failed to start behavioral practice" });
     }
   }
 );
+
+router.post("/behavioral-coach/attempts/:attemptId/resume", async (req, res) => {
+  try {
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const consented = await hasFeatureConsent(
+      req.user?._id,
+      FEATURE_CONSENT_IDS.BEHAVIORAL_COACH
+    );
+    if (!consented) {
+      return res.status(403).json({
+        error:
+          "Consent is required to store and evaluate behavioural coach answers. Accept the coach consent and try again.",
+        code: "FEATURE_CONSENT_REQUIRED",
+        feature: FEATURE_CONSENT_IDS.BEHAVIORAL_COACH,
+      });
+    }
+    const attemptId = String(req.params?.attemptId || "").trim();
+    const { error: validationError } = behavioralCoachResumeSchema.validate({ attemptId });
+    if (validationError) {
+      return res.status(400).json({ error: "attemptId is required", code: "INVALID_ID" });
+    }
+    const result = await resumeBehavioralCoachAttempt({ userId, attemptId });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    const code = error?.code;
+    if (code === "UNAUTHORIZED") {
+      return res.status(401).json({ error: error.message });
+    }
+    if (code === "INVALID_ID") {
+      return res.status(400).json({ error: error.message, code });
+    }
+    if (code === "PRACTICE_NOT_FOUND") {
+      return res.status(404).json({ error: error.message, code });
+    }
+    if (code === "ALREADY_EVALUATED") {
+      return res.status(409).json({ error: error.message, code });
+    }
+    console.error("[behavioral-coach] resume failed:", error?.message || error);
+    return res.status(500).json({ error: "Failed to resume behavioral practice" });
+  }
+});
 
 router.post(
   "/behavioral-coach/evaluate",
@@ -2467,6 +2516,9 @@ router.post(
       }
       if (code === "PRACTICE_NOT_FOUND") {
         return res.status(404).json({ error: error.message, code });
+      }
+      if (code === "ALREADY_EVALUATED") {
+        return res.status(409).json({ error: error.message, code });
       }
       console.error("[behavioral-coach] evaluate failed:", error?.message || error);
       return res.status(500).json({ error: "Failed to evaluate behavioral answer" });
