@@ -4,9 +4,11 @@ import Entitlement from "../../models/Entitlement.js";
 import { PLAN_IDS } from "../../config/billingPlans.js";
 import { invalidateTeaserCompanyCache } from "../../services/billing/teaserCompanies.js";
 import {
+  BOOKMARKS_PER_DAY,
   attachMyContentBookmarks,
   createContentBookmark,
   deleteContentBookmark,
+  getBookmarkQuota,
   listMyContentBookmarks,
 } from "../../services/contentBookmarkService.js";
 import { seedApprovedSplitCompany } from "../helpers/seedSplitCompany.js";
@@ -142,7 +144,8 @@ describe("contentBookmarkService", () => {
 
     const unmarked = await deleteContentBookmark(created.bookmarkId, student);
     expect(unmarked.unmarked).toBe(true);
-    expect(await ContentBookmark.countDocuments({ userId: student.userId })).toBe(0);
+    expect(await listMyContentBookmarks(student)).toHaveLength(0);
+    expect(await ContentBookmark.countDocuments({ userId: student.userId, status: "unmarked" })).toBe(1);
   });
 
   it("rejects MCQs, pending questions, and another student's unmark", async () => {
@@ -179,5 +182,59 @@ describe("contentBookmarkService", () => {
         userId: "someone-else",
       })
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("caps bookmarks at 10 per day and does not refund the cap after unmark or re-bookmark", async () => {
+    const { staticRow } = await seedApprovedSplitCompany({
+      name: "Alpha Bookmark Co",
+      business_model: "SaaS",
+    });
+    const questions = Array.from({ length: BOOKMARKS_PER_DAY + 1 }, (_, index) => ({
+      kind: "non_coding",
+      status: "approved",
+      question: `Question ${index + 1}`,
+    }));
+    const content = await CompanyPlatformContent.create({
+      companyId: staticRow._id,
+      onlineQuestions: questions,
+    });
+    const companyId = String(staticRow._id);
+    const ids = content.onlineQuestions.map((item) => String(item._id));
+
+    const created = [];
+    for (let i = 0; i < BOOKMARKS_PER_DAY; i += 1) {
+      created.push(
+        await createContentBookmark({
+          user: student,
+          companyId,
+          kind: "onlineQuestions",
+          itemId: ids[i],
+        })
+      );
+    }
+
+    await expect(
+      createContentBookmark({
+        user: student,
+        companyId,
+        kind: "onlineQuestions",
+        itemId: ids[BOOKMARKS_PER_DAY],
+      })
+    ).rejects.toMatchObject({ status: 429, code: "BOOKMARK_DAILY_LIMIT" });
+
+    await deleteContentBookmark(created[0].bookmarkId, student);
+    await expect(
+      createContentBookmark({
+        user: student,
+        companyId,
+        kind: "onlineQuestions",
+        itemId: ids[0],
+      })
+    ).rejects.toMatchObject({ status: 429 });
+
+    const quota = await getBookmarkQuota(student);
+    expect(quota.used).toBe(BOOKMARKS_PER_DAY);
+    expect(quota.remaining).toBe(0);
+    expect(await listMyContentBookmarks(student)).toHaveLength(BOOKMARKS_PER_DAY - 1);
   });
 });

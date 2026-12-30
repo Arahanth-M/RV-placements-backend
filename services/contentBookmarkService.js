@@ -2,11 +2,15 @@ import mongoose from "mongoose";
 import CompanyPlatformContent from "../models/CompanyPlatformContent.js";
 import CompanyStatic from "../models/CompanyStatic.js";
 import ContentBookmark, { CONTENT_BOOKMARK_KINDS } from "../models/ContentBookmark.js";
+import ContentBookmarkDailyUsage from "../models/ContentBookmarkDailyUsage.js";
 import { preserveStoredSourceForDisplay } from "../utils/prepareSourceCodeForDisplay.js";
 import { evaluateCompanyCardAccess, paywallPayload } from "./billing/accessService.js";
 import { platformExperienceKey } from "./interviewExperienceLikeService.js";
 
 const TITLE_MAX = 500;
+export const BOOKMARKS_PER_DAY = 10;
+export const BOOKMARK_DAILY_LIMIT_CODE = "BOOKMARK_DAILY_LIMIT";
+const BOOKMARK_DAY_TZ = "Asia/Kolkata";
 
 function httpError(status, message, extra = {}) {
   const err = new Error(message);
@@ -41,6 +45,75 @@ function isApproved(item) {
 
 function clipTitle(value) {
   return text(value).slice(0, TITLE_MAX);
+}
+
+function isActiveBookmark(row) {
+  return !row?.status || row.status === "active";
+}
+
+/** Calendar day in India, so the daily cap resets at local midnight. */
+export function bookmarkDayKey(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: BOOKMARK_DAY_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+function dailyLimitError() {
+  return httpError(
+    429,
+    `You can bookmark up to ${BOOKMARKS_PER_DAY} items per day. Unmarking does not reset today's limit.`,
+    { code: BOOKMARK_DAILY_LIMIT_CODE }
+  );
+}
+
+export async function getBookmarkQuota(user, now = new Date()) {
+  const userId = bookmarkUserIdFromUser(user);
+  const dayKey = bookmarkDayKey(now);
+  if (!userId) {
+    return { limit: BOOKMARKS_PER_DAY, used: 0, remaining: BOOKMARKS_PER_DAY, dayKey };
+  }
+  const row = await ContentBookmarkDailyUsage.findOne({ userId, dayKey }).select("count").lean();
+  const used = Math.max(0, Number(row?.count) || 0);
+  return {
+    limit: BOOKMARKS_PER_DAY,
+    used,
+    remaining: Math.max(0, BOOKMARKS_PER_DAY - used),
+    dayKey,
+  };
+}
+
+async function consumeBookmarkSlot(userId, now = new Date()) {
+  const dayKey = bookmarkDayKey(now);
+  const incremented = await ContentBookmarkDailyUsage.findOneAndUpdate(
+    { userId, dayKey, count: { $lt: BOOKMARKS_PER_DAY } },
+    { $inc: { count: 1 } },
+    { new: true }
+  );
+  if (incremented) return incremented;
+
+  try {
+    return await ContentBookmarkDailyUsage.create({ userId, dayKey, count: 1 });
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    const retried = await ContentBookmarkDailyUsage.findOneAndUpdate(
+      { userId, dayKey, count: { $lt: BOOKMARKS_PER_DAY } },
+      { $inc: { count: 1 } },
+      { new: true }
+    );
+    if (retried) return retried;
+    throw dailyLimitError();
+  }
+}
+
+async function releaseBookmarkSlot(userId, now = new Date()) {
+  const dayKey = bookmarkDayKey(now);
+  await ContentBookmarkDailyUsage.updateOne(
+    { userId, dayKey, count: { $gt: 0 } },
+    { $inc: { count: -1 } }
+  );
 }
 
 function mapQuestionContent(item) {
@@ -120,7 +193,7 @@ async function assertCanBookmarkCompany({ user, companyId }) {
 
 /**
  * Save one OA question, interview question, or interview experience for this student.
- * Writes only `content_bookmarks`. Company and question collections are read, never updated.
+ * Writes `content_bookmarks` and the daily usage counter. Company questions are read only.
  */
 export async function createContentBookmark({ user, companyId, kind, itemId }) {
   const userId = bookmarkUserIdFromUser(user);
@@ -160,7 +233,7 @@ export async function createContentBookmark({ user, companyId, kind, itemId }) {
     kind: normalizedKind,
     itemId: normalizedItemId,
   }).lean();
-  if (existing) {
+  if (existing && isActiveBookmark(existing)) {
     return {
       alreadyBookmarked: true,
       bookmarkId: String(existing._id),
@@ -169,7 +242,31 @@ export async function createContentBookmark({ user, companyId, kind, itemId }) {
     };
   }
 
+  await consumeBookmarkSlot(userId);
+
   try {
+    if (existing) {
+      const restored = await ContentBookmark.findOneAndUpdate(
+        { _id: existing._id, userId },
+        {
+          $set: {
+            status: "active",
+            unmarkedAt: null,
+            companyName: text(company.name),
+            titleSnapshot: titleFromItem(normalizedKind, item),
+            userEmail: text(user?.email).toLowerCase(),
+          },
+        },
+        { new: true }
+      );
+      return {
+        alreadyBookmarked: false,
+        bookmarkId: String(restored._id),
+        kind: restored.kind,
+        itemId: restored.itemId,
+      };
+    }
+
     const row = await ContentBookmark.create({
       userId,
       userEmail: text(user?.email).toLowerCase(),
@@ -178,6 +275,7 @@ export async function createContentBookmark({ user, companyId, kind, itemId }) {
       kind: normalizedKind,
       itemId: normalizedItemId,
       titleSnapshot: titleFromItem(normalizedKind, item),
+      status: "active",
     });
     return {
       alreadyBookmarked: false,
@@ -186,6 +284,7 @@ export async function createContentBookmark({ user, companyId, kind, itemId }) {
       itemId: row.itemId,
     };
   } catch (error) {
+    await releaseBookmarkSlot(userId);
     if (error?.code === 11000) {
       const again = await ContentBookmark.findOne({
         userId,
@@ -193,7 +292,7 @@ export async function createContentBookmark({ user, companyId, kind, itemId }) {
         kind: normalizedKind,
         itemId: normalizedItemId,
       }).lean();
-      if (again) {
+      if (again && isActiveBookmark(again)) {
         return {
           alreadyBookmarked: true,
           bookmarkId: String(again._id),
@@ -211,8 +310,11 @@ export async function deleteContentBookmark(bookmarkId, user) {
   if (!userId) throw httpError(401, "You must be logged in to unmark this");
   const oid = asObjectId(bookmarkId, "bookmark");
   const row = await ContentBookmark.findOne({ _id: oid, userId });
-  if (!row) throw httpError(404, "Bookmark not found");
-  await ContentBookmark.deleteOne({ _id: oid, userId });
+  if (!row || !isActiveBookmark(row)) throw httpError(404, "Bookmark not found");
+  await ContentBookmark.updateOne(
+    { _id: oid, userId },
+    { $set: { status: "unmarked", unmarkedAt: new Date() } }
+  );
   return { unmarked: true, bookmarkId: String(oid) };
 }
 
@@ -220,7 +322,12 @@ export async function listMyContentBookmarks(user) {
   const userId = bookmarkUserIdFromUser(user);
   if (!userId) return [];
 
-  const rows = await ContentBookmark.find({ userId }).sort({ createdAt: -1 }).lean();
+  const rows = await ContentBookmark.find({
+    userId,
+    status: { $ne: "unmarked" },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
   if (rows.length === 0) return [];
 
   const companyIds = [...new Set(rows.map((row) => String(row.companyId)))];
@@ -302,6 +409,7 @@ export async function attachMyContentBookmarks(payload, user) {
   const rows = await ContentBookmark.find({
     userId,
     companyId: payload._id,
+    status: { $ne: "unmarked" },
   })
     .select("kind itemId")
     .lean();

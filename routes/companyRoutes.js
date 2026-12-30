@@ -51,6 +51,7 @@ import {
   attachMyContentBookmarks,
   createContentBookmark,
   deleteContentBookmark,
+  getBookmarkQuota,
   listMyContentBookmarks,
 } from "../services/contentBookmarkService.js";
 import { listPlatformListedCompaniesForGeneral } from "../services/createPlatformCompanyService.js";
@@ -71,6 +72,10 @@ import {
   getCompanyDetailRequestStatus,
   submitCompanyDetailRequest,
 } from "../services/companyDetailRequestService.js";
+import {
+  getCompanyConnectRequestStatus,
+  submitCompanyConnectRequest,
+} from "../services/companyConnectRequestService.js";
 import { recordDauActivitySafe } from "../services/dau/recordDauActivity.js";
 import CompanyStatic from "../models/CompanyStatic.js";
 import User1 from "../models/User1.js";
@@ -408,8 +413,11 @@ companyRouter.delete("/question-reports/:reportId", authJWT, async (req, res) =>
 /** Student's own bookmarked OA questions, interview questions, and experiences. Must stay above `GET /:id`. */
 companyRouter.get("/bookmarks/mine", authJWT, async (req, res) => {
   try {
-    const bookmarks = await listMyContentBookmarks(req.user);
-    return res.json({ bookmarks });
+    const [bookmarks, quota] = await Promise.all([
+      listMyContentBookmarks(req.user),
+      getBookmarkQuota(req.user),
+    ]);
+    return res.json({ bookmarks, quota });
   } catch (error) {
     const status = Number(error?.status) || 500;
     if (status >= 500) console.error("❌ Error listing my bookmarks:", error);
@@ -425,7 +433,8 @@ companyRouter.post("/bookmarks", authJWT, async (req, res) => {
       kind: req.body?.kind,
       itemId: req.body?.itemId,
     });
-    return res.status(result.alreadyBookmarked ? 200 : 201).json(result);
+    const quota = await getBookmarkQuota(req.user);
+    return res.status(result.alreadyBookmarked ? 200 : 201).json({ ...result, quota });
   } catch (error) {
     const status = Number(error?.status) || 500;
     if (status >= 500) console.error("❌ Error saving bookmark:", error);
@@ -902,6 +911,47 @@ companyRouter.get("/:id/detail-request/status", authJWT, async (req, res) => {
   } catch (error) {
     console.error("❌ Error fetching detail request status:", error);
     return res.status(500).json({ error: "Error fetching request status" });
+  }
+});
+
+function sendConnectRequestError(res, error, fallback) {
+  const status = Number(error?.status) || 500;
+  if (status >= 500) {
+    console.error(fallback, error);
+  }
+  if (status === 402 && error?.paywall) {
+    return res.status(402).json(error.paywall);
+  }
+  return res.status(status).json({
+    error: error?.message || fallback,
+    ...(error?.code ? { code: error.code } : {}),
+    ...(error?.statusPayload || {}),
+  });
+}
+
+/** /general students: monthly connect request for this company. */
+companyRouter.get("/:id/connect-request/status", authJWT, async (req, res) => {
+  try {
+    const status = await getCompanyConnectRequestStatus({
+      user: req.user,
+      companyId: req.params.id,
+    });
+    return res.json(status);
+  } catch (error) {
+    return sendConnectRequestError(res, error, "Could not load connect request status");
+  }
+});
+
+companyRouter.post("/:id/connect-request", authJWT, async (req, res) => {
+  try {
+    const result = await submitCompanyConnectRequest({
+      user: req.user,
+      companyId: req.params.id,
+      consentAccepted: req.body?.consentAccepted === true,
+    });
+    return res.status(201).json(result);
+  } catch (error) {
+    return sendConnectRequestError(res, error, "Could not send connect request");
   }
 });
 

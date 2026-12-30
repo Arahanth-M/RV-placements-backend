@@ -108,34 +108,9 @@ function mapExperiences(items) {
     .filter(Boolean);
 }
 
-function mapCodingQuestions(items) {
-  const out = [];
-  for (const item of approvedItems(items)) {
-    const raw = item?.question;
-    const base =
-      raw && typeof raw === "object" && !Array.isArray(raw)
-        ? { ...raw }
-        : raw
-          ? { Title: text(raw) }
-          : null;
-    if (!base) continue;
-    const intuition = text(item?.intuition || base.intuition);
-    if (intuition) base.intuition = intuition;
-    const sols = item?.solutions && typeof item.solutions === "object" ? item.solutions : {};
-    // Same as OA/interview: keep stored indentation (do not reflow via prepareSourceCodeForDisplay).
-    const cpp = preserveStoredSourceForDisplay(sols.cpp);
-    const java = preserveStoredSourceForDisplay(sols.java);
-    const python = preserveStoredSourceForDisplay(sols.python);
-    if (cpp) base.solution_cpp = cpp;
-    if (java) base.solution_java = java;
-    if (python) base.solution_python = python;
-    out.push(base);
-  }
-  return out;
-}
-
 /**
  * Company detail for `/general`: static identity + merged platform prep.
+ * Coding questions come from `companies.prev_coding_ques`.
  * Does not read or write company visits.
  * @param {string} companyId
  * @returns {Promise<object|null>}
@@ -165,7 +140,9 @@ export async function getCompanyPlatformDetailById(companyId) {
 
   const interviewProcess = mapExperiences(platform?.interviewExperiences);
   const internshipExperience = mapExperiences(platform?.internshipExperiences);
-  const prev_coding_ques = mapCodingQuestions(platform?.codingQuestions);
+  const prev_coding_ques = Array.isArray(staticRow.prev_coding_ques)
+    ? staticRow.prev_coding_ques
+    : [];
 
   const payload = {
     _id: staticRow._id,

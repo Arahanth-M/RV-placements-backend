@@ -1,4 +1,5 @@
 import CompanyPlatformContent from "../../models/CompanyPlatformContent.js";
+import CompanyStatic from "../../models/CompanyStatic.js";
 import { getCompanyPlatformDetailById } from "../../services/companyPlatformDetailService.js";
 import { seedApprovedSplitCompany } from "../helpers/seedSplitCompany.js";
 
@@ -72,24 +73,32 @@ describe("getCompanyPlatformDetailById", () => {
     );
   });
 
-  it("maps codingQuestions without throwing on solution helpers", async () => {
+  it("loads coding questions from companies.prev_coding_ques", async () => {
     const { staticRow } = await seedApprovedSplitCompany({
       name: "Coding Bank Co",
       business_model: "Fintech",
       about: "Banking software.",
     });
+    await CompanyStatic.updateOne(
+      { _id: staticRow._id },
+      {
+        $set: {
+          prev_coding_ques: [
+            {
+              Title: "Reverse Linked List",
+              intuition: "iterative pointers",
+              Difficulty: "Easy",
+            },
+          ],
+        },
+      }
+    );
     await CompanyPlatformContent.create({
       companyId: staticRow._id,
       codingQuestions: [
         {
           status: "approved",
-          question: { Title: "Reverse Linked List" },
-          intuition: "iterative pointers",
-          solutions: {
-            cpp: "ListNode* reverse(ListNode* h){return h;}",
-            java: "class S{ListNode reverse(ListNode h){return h;}}",
-            python: "def reverse(h):\n  return h",
-          },
+          question: { Title: "Platform-only coding question" },
         },
       ],
     });
@@ -99,8 +108,7 @@ describe("getCompanyPlatformDetailById", () => {
     expect(payload.prev_coding_ques).toHaveLength(1);
     expect(payload.prev_coding_ques[0].Title).toBe("Reverse Linked List");
     expect(payload.prev_coding_ques[0].intuition).toBe("iterative pointers");
-    expect(payload.prev_coding_ques[0].solution_cpp).toContain("reverse");
-    expect(payload.prev_coding_ques[0].solution_python).toContain("def reverse");
+    expect(payload.prev_coding_ques[0].Difficulty).toBe("Easy");
   });
 
   it("returns null for an unknown company id", async () => {

@@ -31,6 +31,8 @@ import BlockedLoginAttempt from "../models/BlockedLoginAttempt.js";
 import DauDayUser from "../models/DauDayUser.js";
 import CompanyInterviewProgress from "../models/CompanyInterviewProgress.js";
 import ContentBookmark from "../models/ContentBookmark.js";
+import ContentBookmarkDailyUsage from "../models/ContentBookmarkDailyUsage.js";
+import CompanyConnectRequest from "../models/CompanyConnectRequest.js";
 
 export const ACCOUNT_DELETE_CHECKLIST = Object.freeze([
   "Verify request email matches the account Google email",
@@ -38,7 +40,7 @@ export const ACCOUNT_DELETE_CHECKLIST = Object.freeze([
   "Revoke all billing entitlements (fresh start on return)",
   "Anonymise payment orders (keep stubs; clear email)",
   "Delete interviews, PrepPath, PrepPath resume digests, behavioural coach, resume drafts, trials",
-  "Delete notifications, peer/slots/challenges, DAU rows, interview progress, bookmarks, blocked-login rows",
+  "Delete notifications, peer/slots/challenges, DAU rows, interview progress, bookmarks, connect requests, blocked-login rows",
   "Anonymise or remove submissions owned by the user",
   "Delete User1 (+ legacy User if present)",
   "Reply to the user confirming completion",
@@ -173,6 +175,18 @@ export async function deleteGeneralUserAccount(options = {}) {
     );
     await safeDeleteMany(ContentBookmark, { userId }, counts, "contentBookmarks");
     await safeDeleteMany(
+      ContentBookmarkDailyUsage,
+      { userId },
+      counts,
+      "contentBookmarkDailyUsage"
+    );
+    await safeDeleteMany(
+      CompanyConnectRequest,
+      { userId },
+      counts,
+      "companyConnectRequests"
+    );
+    await safeDeleteMany(
       PeerSession,
       { hostUserId: userId },
       counts,
@@ -196,6 +210,12 @@ export async function deleteGeneralUserAccount(options = {}) {
   }
 
   if (resolvedEmail) {
+    await safeDeleteMany(
+      CompanyConnectRequest,
+      { email: resolvedEmail },
+      counts,
+      "companyConnectRequests"
+    );
     await safeDeleteMany(ResumeDraft, { ownerEmail: resolvedEmail }, counts, "resumeDrafts");
     await safeDeleteMany(
       BlockedLoginAttempt,

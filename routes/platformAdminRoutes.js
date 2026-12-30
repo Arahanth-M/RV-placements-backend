@@ -104,6 +104,10 @@ import {
   listQuestionReports,
   updateQuestionReportStatus,
 } from "../services/questionReportService.js";
+import {
+  countCompanyConnectRequests,
+  listCompanyConnectRequests,
+} from "../services/companyConnectRequestService.js";
 import { generateCompanyAboutText } from "../services/generateCompanyAboutService.js";
 import { createPlatformListedCompany } from "../services/createPlatformCompanyService.js";
 import {
@@ -181,6 +185,7 @@ router.get("/stats", async (_req, res) => {
       platformMockSessions,
       prepPathPlans,
       openQuestionReports,
+      connectRequests,
     ] = await Promise.all([
       User1.countDocuments(mongoMatchPlatformUsers("email")),
       Submission.countDocuments({ ...PLATFORM_SUBMISSION_QUERY, status: "pending" }),
@@ -193,6 +198,7 @@ router.get("/stats", async (_req, res) => {
       InterviewSession.countDocuments({ contentScope: "platform" }),
       PrepPathPlan.countDocuments({}),
       countOpenQuestionReports(),
+      countCompanyConnectRequests(),
     ]);
 
     return res.json({
@@ -205,10 +211,22 @@ router.get("/stats", async (_req, res) => {
       platformMockSessions,
       prepPathPlans,
       openQuestionReports,
+      connectRequests,
     });
   } catch (error) {
     console.error("GET /api/admin/platform/stats:", error?.message || error);
     return res.status(500).json({ error: "Server error" });
+  }
+});
+
+router.get("/connect-requests", async (req, res) => {
+  try {
+    const { page, limit } = parseAdminPagination(req.query);
+    return res.json(await listCompanyConnectRequests({ page, limit }));
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    if (status >= 500) console.error("GET connect-requests:", error?.message || error);
+    return res.status(status).json({ error: error?.message || "Server error" });
   }
 });
 

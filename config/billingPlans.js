@@ -35,7 +35,7 @@ export const BILLING_PLANS = Object.freeze({
     id: PLAN_IDS.CATEGORY,
     name: "Unlock all company cards",
     description:
-      "Full details for every company in every category, Mock Tests 2 to 5, plus unlimited behavioural coach (up to 3 questions per hour). Mock Test 1 stays free. No AI mocks, PrepPath, or peer sessions.",
+      "Full details for every company in every category, including Connect with Company, Mock Tests 2 to 5, plus unlimited behavioural coach (up to 3 questions per hour). Mock Test 1 stays free. No AI mocks, PrepPath, or peer sessions.",
     priceInr: 249,
     durationMonths: BILLING_DURATION_MONTHS,
     requiresCategory: false,

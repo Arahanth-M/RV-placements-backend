@@ -139,15 +139,18 @@ describe("OA vs coding evidence split", () => {
       about: "Builds tools.",
       business_model: "SaaS",
     });
+    await CompanyStatic.updateOne(
+      { _id: staticRow._id },
+      {
+        $set: {
+          prev_coding_ques: [{ Title: "Platform coding Two Sum" }],
+        },
+      }
+    );
     await CompanyPlatformContent.create({
       companyId: staticRow._id,
       onlineQuestions: [],
-      codingQuestions: [
-        {
-          status: "approved",
-          question: { Title: "Platform coding Two Sum" },
-        },
-      ],
+      codingQuestions: [],
     });
 
     const ctx = await loadCompanyPrepContext(String(staticRow._id), {
