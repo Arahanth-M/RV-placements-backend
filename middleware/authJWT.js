@@ -5,6 +5,7 @@ import {
   productionLoginAllowed,
 } from "../utils/productionLoginLock.js";
 import { isActiveTestEmail } from "../services/testEmailService.js";
+import { hydrateSessionUser } from "../utils/sessionAuth.js";
 
 const getBearerToken = (req) => {
   const auth = req.headers.authorization;
@@ -25,6 +26,15 @@ const getBearerToken = (req) => {
 function shouldLogJwtAuthSteps() {
   const v = process.env.DEBUG_JWT_AUTH;
   return v !== "0" && v !== "false";
+}
+
+function clearAuthCookie(res) {
+  res.clearCookie("token", {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+  });
 }
 
 export default async function authJWT(req, res, next) {
@@ -49,37 +59,34 @@ export default async function authJWT(req, res, next) {
       console.log("token verified");
     }
 
-    if (!decoded.userId || !decoded._id) {
+    const sessionUser = await hydrateSessionUser(decoded);
+    if (!sessionUser) {
       console.log("JWT failed");
+      clearAuthCookie(res);
       return res.status(401).json({ error: messages.ERROR.NOT_AUTHENTICATED });
     }
 
     if (shouldLogJwtAuthSteps()) {
-      console.log("userId extracted:", decoded.userId);
+      console.log("userId extracted:", sessionUser.userId);
     }
 
-    if (productionLoginAllowed(decoded.email)) {
-      req.user = decoded;
+    if (productionLoginAllowed(sessionUser.email)) {
+      req.user = sessionUser;
       return next();
     }
 
     let testEmailAllowed = false;
     try {
-      testEmailAllowed = await isActiveTestEmail(decoded.email);
+      testEmailAllowed = await isActiveTestEmail(sessionUser.email);
     } catch {
       testEmailAllowed = false;
     }
     if (!testEmailAllowed) {
-      res.clearCookie("token", {
-        path: "/",
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-      });
+      clearAuthCookie(res);
       return res.status(401).json({ error: PRODUCTION_LOGIN_MESSAGE });
     }
 
-    req.user = decoded;
+    req.user = sessionUser;
     return next();
   } catch {
     console.log("JWT failed");

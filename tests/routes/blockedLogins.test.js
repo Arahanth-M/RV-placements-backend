@@ -1,5 +1,4 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../../server.js";
 import User1 from "../../models/User1.js";
 import DauDayUser from "../../models/DauDayUser.js";
@@ -7,7 +6,7 @@ import {
   recordBlockedLoginAttempt,
   signBlockedLoginIntentToken,
 } from "../../services/blockedLoginAttempts.js";
-import { config } from "../../config/constants.js";
+import { signInTestUser } from "../helpers/sessionAuth.js";
 
 describe("blocked login interest routes", () => {
   it("rejects a missing body", async () => {
@@ -57,17 +56,15 @@ describe("blocked login interest routes", () => {
   });
 
   it("returns summary for an admin JWT", async () => {
-    const token = jwt.sign(
+    const { cookie } = await signInTestUser(
       {
-        userId: "admin-google",
-        _id: "507f1f77bcf86cd799439011",
         email: "placement@rvce.edu.in",
-        role: "admin",
-        isAdminSession: true,
+        googleId: "admin-google",
+        username: "Admin",
       },
-      config.JWT_SECRET,
-      { expiresIn: "1h" }
+      { isAdminSession: true, adminScope: "campus" }
     );
+    const token = cookie.replace(/^token=/, "");
     const response = await request(app)
       .get("/api/admin/blocked-logins")
       .set("Cookie", [`token=${token}`])

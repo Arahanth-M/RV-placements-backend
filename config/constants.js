@@ -81,7 +81,7 @@ export const urls = {
     : config.FRONTEND_URL,
   GOOGLE_CALLBACK_PATH: "/api/auth/google/callback",
   /** SPA route after Google. Google Console URI stays GOOGLE_CALLBACK_PATH. */
-  FRONTEND_AUTH_CALLBACK_PATH: "/rvce/auth/callback",
+  FRONTEND_AUTH_CALLBACK_PATH: "/general/auth/callback",
 };
 
 // API Routes

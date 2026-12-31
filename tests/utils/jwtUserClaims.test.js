@@ -16,6 +16,7 @@ describe("buildJwtPayloadFromUser previousLastLoginAt", () => {
     expect(payload.previousLastLoginAt).toBeUndefined();
     expect(payload.email).toBe("student@rvce.edu.in");
     expect(payload.role).toBe("student");
+    expect(payload.tokenVersion).toBe(0);
   });
 
   it("adds previousLastLoginAt for student sessions only", () => {

@@ -1,5 +1,6 @@
 import { ADMIN_SCOPE_CAMPUS, ADMIN_SCOPE_PLATFORM } from "../config/constants.js";
 import { collegeIdFromEmail } from "./collegeScope.js";
+import { currentTokenVersion } from "./sessionAuth.js";
 
 function normalizeAdminScope(raw) {
   const value = String(raw || "")
@@ -11,8 +12,8 @@ function normalizeAdminScope(raw) {
 }
 
 /**
- * Claims embedded in the access JWT at login. authJWT verifies the signature only
- * (no DB) and attaches this object to req.user.
+ * Claims embedded in the access JWT at login. authJWT verifies the signature,
+ * then reloads role/admin from the database and admin allowlist.
  */
 export function buildJwtPayloadFromUser(user, options = {}) {
   const doc = user.toObject ? user.toObject() : user;
@@ -49,6 +50,7 @@ export function buildJwtPayloadFromUser(user, options = {}) {
       ? { isSuperAdmin, ...(adminScope ? { adminScope } : {}) }
       : { isSuperAdmin: false }),
     role,
+    tokenVersion: currentTokenVersion(doc),
     createdAt: doc.createdAt
       ? new Date(doc.createdAt).toISOString()
       : new Date().toISOString(),

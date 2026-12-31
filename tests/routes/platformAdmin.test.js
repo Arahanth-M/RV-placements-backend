@@ -1,22 +1,23 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../../server.js";
-import { config } from "../../config/constants.js";
 import User1 from "../../models/User1.js";
+import { signInTestUser } from "../helpers/sessionAuth.js";
 
-function signAdmin(claims) {
-  return jwt.sign(
+async function signAdmin(claims = {}) {
+  const email = claims.email || "placement@rvce.edu.in";
+  const { cookie } = await signInTestUser(
     {
-      userId: "admin-google",
-      _id: "507f1f77bcf86cd799439011",
-      email: "placement@rvce.edu.in",
-      role: "admin",
-      isAdminSession: true,
-      ...claims,
+      email,
+      googleId: claims.userId || "admin-google",
+      username: "Admin",
     },
-    config.JWT_SECRET,
-    { expiresIn: "1h" }
+    {
+      isAdminSession: true,
+      adminScope: claims.adminScope,
+      isSuperAdmin: claims.isSuperAdmin,
+    }
   );
+  return cookie.replace(/^token=/, "");
 }
 
 describe("platform admin routes", () => {
@@ -25,7 +26,7 @@ describe("platform admin routes", () => {
   });
 
   it("rejects a campus admin JWT", async () => {
-    const token = signAdmin({ adminScope: "campus", isSuperAdmin: false });
+    const token = await signAdmin({ adminScope: "campus", isSuperAdmin: false });
     const response = await request(app)
       .get("/api/admin/platform/stats")
       .set("Cookie", [`token=${token}`])
@@ -34,7 +35,7 @@ describe("platform admin routes", () => {
   });
 
   it("returns stats for a platform owner JWT", async () => {
-    const token = signAdmin({
+    const token = await signAdmin({
       email: "owner@gmail.com",
       adminScope: "platform",
       isSuperAdmin: true,
@@ -70,7 +71,7 @@ describe("platform admin routes", () => {
       },
     ]);
 
-    const token = signAdmin({
+    const token = await signAdmin({
       email: "owner@gmail.com",
       adminScope: "platform",
       isSuperAdmin: true,

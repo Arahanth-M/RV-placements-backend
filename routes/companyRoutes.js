@@ -7,6 +7,7 @@ import {
 } from "../utils/collegeScope.js";
 import express from "express";
 import authJWT from "../middleware/authJWT.js";
+import requireAdmin from "../middleware/requireAdmin.js";
 import requirePlatformAdmin from "../middleware/requirePlatformAdmin.js";
 import validateRequest from "../middleware/validateRequest.js";
 import { companyCreateSchema } from "../validations/company.validation.js";
@@ -143,7 +144,7 @@ async function companyDetailForViewer(payload, req) {
 
 const companyRouter = express.Router();
 
-companyRouter.post("/", authJWT, validateRequest(companyCreateSchema), async (req, res) => {
+companyRouter.post("/", authJWT, requireAdmin, validateRequest(companyCreateSchema), async (req, res) => {
   try {
     // Legacy create path: single document — now `createCompanyWithVisit` → `companies` + `company_visits`
     // const newCompany = new Company({

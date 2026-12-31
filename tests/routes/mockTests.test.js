@@ -1,45 +1,29 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../../server.js";
-import { config } from "../../config/constants.js";
 import OnlineTestQuestion from "../../models/OnlineTestQuestion.js";
 import MockTest from "../../models/MockTest.js";
 import MockTestAttempt from "../../models/MockTestAttempt.js";
 import Entitlement from "../../models/Entitlement.js";
+import User1 from "../../models/User1.js";
 import { PLAN_IDS } from "../../config/billingPlans.js";
 import {
   MOCK_TEST_CONSENT_VERSION,
   ensureMockTests,
   mockConsentItemsFor,
 } from "../../services/mockTestService.js";
+import { signSessionCookie } from "../helpers/sessionAuth.js";
 
 const ALL_CONSENT_IDS = mockConsentItemsFor({ maxViolations: 3 }).map((item) => item.id);
 
-function sign(claims) {
-  return jwt.sign(
-    {
-      _id: "507f1f77bcf86cd799439011",
-      role: "student",
-      isAdminSession: false,
-      ...claims,
-    },
-    config.JWT_SECRET,
-    { expiresIn: "1h" }
-  );
-}
+const ADMIN_ID = "507f1f77bcf86cd79943aa01";
+const CAMPUS_ADMIN_ID = "507f1f77bcf86cd79943aa02";
+const studentId = (n) => `507f1f77bcf86cd79943${String(n).padStart(4, "0")}`;
 
-const adminCookie = `token=${sign({
-  userId: "owner-google",
-  email: "owner@gmail.com",
-  username: "Owner",
-  role: "admin",
-  isAdminSession: true,
-  isSuperAdmin: true,
-  adminScope: "platform",
-})}`;
+let adminCookie;
+let campusAdminCookie;
+const studentUsers = new Map();
 
-const studentCookie = (n) =>
-  `token=${sign({ userId: `student-${n}`, email: `student${n}@gmail.com`, username: `Student ${n}` })}`;
+const studentCookie = (n) => signSessionCookie(studentUsers.get(n));
 
 const BASE = "/api/mock-tests";
 const ADMIN = "/api/admin/platform/mock-tests";
@@ -96,6 +80,43 @@ async function grantPlan(userId, planId, grants) {
 }
 
 describe("mock tests", () => {
+  beforeEach(async () => {
+    studentUsers.clear();
+    const admin = await User1.create({
+      _id: ADMIN_ID,
+      email: "owner@gmail.com",
+      googleId: "owner-google",
+      username: "Owner",
+      tokenVersion: 0,
+    });
+    const campus = await User1.create({
+      _id: CAMPUS_ADMIN_ID,
+      email: "placement@rvce.edu.in",
+      googleId: "campus-google",
+      username: "Campus",
+      tokenVersion: 0,
+    });
+    adminCookie = signSessionCookie(admin, {
+      isAdminSession: true,
+      adminScope: "platform",
+      isSuperAdmin: true,
+    });
+    campusAdminCookie = signSessionCookie(campus, {
+      isAdminSession: true,
+      adminScope: "campus",
+    });
+    for (let n = 1; n <= 10; n += 1) {
+      const user = await User1.create({
+        _id: studentId(n),
+        email: `student${n}@gmail.com`,
+        googleId: `student-${n}`,
+        username: `Student ${n}`,
+        tokenVersion: 0,
+      });
+      studentUsers.set(n, user);
+    }
+  });
+
   it("lists the five seeded mocks and keeps them off the hiring-test list", async () => {
     const { body } = await request(app).get(BASE).set("Cookie", [studentCookie(1)]).expect(200);
     expect(body.tests.map((t) => t.slug)).toEqual(["mock-cs-1", "mock-cs-2", "mock-cs-3", "mock-cs-4", "mock-cs-5"]);
@@ -131,14 +152,7 @@ describe("mock tests", () => {
 
   it("blocks students and campus admins from admin routes", async () => {
     await request(app).get(`${ADMIN}/tests`).set("Cookie", [studentCookie(1)]).expect(403);
-    const campus = `token=${sign({
-      userId: "campus-admin",
-      email: "placement@rvce.edu.in",
-      role: "admin",
-      isAdminSession: true,
-      adminScope: "campus",
-    })}`;
-    await request(app).get(`${ADMIN}/tests`).set("Cookie", [campus]).expect(403);
+    await request(app).get(`${ADMIN}/tests`).set("Cookie", [campusAdminCookie]).expect(403);
   });
 
   it("refuses to start until the bank has 40 questions, then picks 30 at random", async () => {

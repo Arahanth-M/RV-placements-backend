@@ -86,6 +86,7 @@ import {
   SPC_CLUSTER_NOT_ASSIGNED_MESSAGE,
   SPC_CLUSTER_SUBMISSION_FORBIDDEN_MESSAGE,
 } from "../utils/spcCluster.js";
+import { bumpTokenVersionByUserId } from "../utils/sessionAuth.js";
 
 async function invalidateSubmitterListCaches(submission) {
   const email = submitterEmailFromSubmission(submission);
@@ -648,6 +649,7 @@ adminRouter.post("/assign-spc", async (req, res) => {
       }
     );
 
+    await bumpTokenVersionByUserId(user._id);
     await invalidateSpcMyRecordsCacheByEmail(normalizedEmail).catch(() => {});
 
     return res.json({
@@ -729,7 +731,11 @@ adminRouter.patch("/spcs/:id/revoke", async (req, res) => {
 
     const updated = await User1.findByIdAndUpdate(
       user._id,
-      { $set: { role: "student" }, $unset: { spcCluster: 1 } },
+      {
+        $set: { role: "student" },
+        $unset: { spcCluster: 1 },
+        $inc: { tokenVersion: 1 },
+      },
       { new: true }
     );
     await invalidateSpcMyRecordsCacheByEmail(user.email).catch(() => {});

@@ -18,6 +18,7 @@ import {
   jobsLimiter,
 } from "./middleware/rateLimiter.js";
 import sanitizeInput from "./middleware/sanitizeInput.js";
+import csrfOriginCheck from "./middleware/csrfOriginCheck.js";
 
 import companyRouter from "./routes/companyRoutes.js";
 import logoRouter from "./routes/logo.js";
@@ -172,6 +173,7 @@ app.use((req, res, next) => {
   return sanitizeInput(req, res, next);
 });
 app.use(cookieParser());
+app.use(csrfOriginCheck);
 app.use(passport.initialize());
 
 /**

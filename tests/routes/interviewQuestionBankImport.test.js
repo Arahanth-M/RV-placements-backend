@@ -1,42 +1,17 @@
 import express from "express";
-import jwt from "jsonwebtoken";
 import request from "supertest";
-import { config } from "../../config/constants.js";
 import CompanyStatic from "../../models/CompanyStatic.js";
 import InterviewQuestion from "../../models/InterviewQuestion.js";
 import interviewQuestionBankRouter from "../../routes/interviewQuestionBankRoutes.js";
+import { signInTestUser } from "../helpers/sessionAuth.js";
 
 const app = express();
 app.use(express.json());
 app.use("/api/interview-question-bank", interviewQuestionBankRouter);
 
-function signToken(claims) {
-  return jwt.sign(
-    {
-      userId: "csv-import-test-user",
-      _id: "507f1f77bcf86cd799439011",
-      email: "owner@example.com",
-      ...claims,
-    },
-    config.JWT_SECRET
-  );
-}
-
-const token = signToken({
-  role: "admin",
-  isAdminSession: true,
-  isSuperAdmin: true,
-  adminScope: "platform",
-});
-const studentToken = signToken({
-  email: "student@example.com",
-  role: "student",
-});
-const campusAdminToken = signToken({
-  email: "placement@rvce.edu.in",
-  role: "admin",
-  isAdminSession: true,
-});
+let token;
+let studentToken;
+let campusAdminToken;
 
 const rubric = JSON.stringify([
   {
@@ -53,6 +28,24 @@ const csv = [
 ].join("\n");
 
 describe("interview question-bank access", () => {
+  beforeEach(async () => {
+    ({ cookie: token } = await signInTestUser(
+      { email: "owner@example.com", googleId: "csv-import-test-user", username: "Owner" },
+      { isAdminSession: true, adminScope: "platform", isSuperAdmin: true }
+    ));
+    token = token.replace(/^token=/, "");
+    ({ cookie: studentToken } = await signInTestUser({
+      email: "student@example.com",
+      googleId: "csv-import-student",
+    }));
+    studentToken = studentToken.replace(/^token=/, "");
+    ({ cookie: campusAdminToken } = await signInTestUser(
+      { email: "placement@rvce.edu.in", googleId: "csv-import-campus", username: "Campus" },
+      { isAdminSession: true, adminScope: "campus" }
+    ));
+    campusAdminToken = campusAdminToken.replace(/^token=/, "");
+  });
+
   it("rejects unauthenticated reads", async () => {
     await request(app).get("/api/interview-question-bank").expect(401);
   });
@@ -76,6 +69,11 @@ describe("interview question-bank access", () => {
 
 describe("interview question-bank CSV import", () => {
   beforeEach(async () => {
+    ({ cookie: token } = await signInTestUser(
+      { email: "owner@example.com", googleId: "csv-import-test-user", username: "Owner" },
+      { isAdminSession: true, adminScope: "platform", isSuperAdmin: true }
+    ));
+    token = token.replace(/^token=/, "");
     await CompanyStatic.create({ name: "Acme", nameKey: "acme" });
   });
 

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import app from '../../server.js';
 import Submission from '../../models/Submission.js';
 import User from '../../models/User.js';
+import User1 from '../../models/User1.js';
 import { buildJwtPayloadFromUser } from '../../utils/jwtUserClaims.js';
 import { seedApprovedSplitCompany } from '../helpers/seedSplitCompany.js';
 import CompanyVisit from '../../models/CompanyVisit.js';
@@ -38,6 +39,13 @@ describe('Submissions API Routes', () => {
       isBetaListed: true,
     });
     await testUser.save();
+    await User1.create({
+      _id: testUser._id,
+      googleId: testUser.userId,
+      username: testUser.username,
+      email: testUser.email,
+      tokenVersion: 0,
+    });
   });
 
   describe('POST /api/submissions', () => {
@@ -296,7 +304,8 @@ describe('Submissions API Routes', () => {
     });
 
     it('groups approved OA, interview questions, experiences, must-do, and recruitment since last login', async () => {
-      const previousLogin = new Date('2026-08-20T10:00:00.000Z');
+      const previousLogin = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const afterLogin = (hours) => new Date(previousLogin.getTime() + hours * 60 * 60 * 1000);
 
       await Submission.insertMany([
         {
@@ -304,7 +313,7 @@ describe('Submissions API Routes', () => {
           type: 'onlineQuestions',
           content: 'OA 1',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T10:00:00.000Z'),
+          approvedAt: afterLogin(1),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -312,7 +321,7 @@ describe('Submissions API Routes', () => {
           type: 'onlineQuestions',
           content: 'OA 2',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T11:00:00.000Z'),
+          approvedAt: afterLogin(2),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -320,7 +329,7 @@ describe('Submissions API Routes', () => {
           type: 'interviewQuestions',
           content: 'IQ 1',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T12:00:00.000Z'),
+          approvedAt: afterLogin(3),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -328,7 +337,7 @@ describe('Submissions API Routes', () => {
           type: 'interviewProcess',
           content: 'Experience',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T13:00:00.000Z'),
+          approvedAt: afterLogin(4),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -336,7 +345,7 @@ describe('Submissions API Routes', () => {
           type: 'mustDoTopics',
           content: 'Graphs',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T13:30:00.000Z'),
+          approvedAt: afterLogin(5),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -351,7 +360,7 @@ describe('Submissions API Routes', () => {
           type: 'onlineQuestions',
           content: 'Too old',
           status: 'approved',
-          approvedAt: new Date('2026-08-01T10:00:00.000Z'),
+          approvedAt: new Date(previousLogin.getTime() - 24 * 60 * 60 * 1000),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -359,7 +368,7 @@ describe('Submissions API Routes', () => {
           type: 'interviewQuestions',
           content: 'Own submission ignored',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T14:00:00.000Z'),
+          approvedAt: afterLogin(6),
           submittedBy: { name: testUser.username, email: testUser.email },
         },
       ]);
@@ -369,7 +378,7 @@ describe('Submissions API Routes', () => {
         {
           $set: {
             recruitment_process: {
-              submittedAt: '2026-08-21T15:00:00.000Z',
+              submittedAt: afterLogin(7).toISOString(),
               submittedBy: { name: 'other', email: 'other@example.com' },
             },
           },
@@ -395,13 +404,14 @@ describe('Submissions API Routes', () => {
     });
 
     it('uses the since query param when JWT previousLastLoginAt is missing', async () => {
+      const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
       await Submission.insertMany([
         {
           companyId: testCompany._id,
           type: 'onlineQuestions',
           content: 'OA after visit',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T10:00:00.000Z'),
+          approvedAt: new Date(since.getTime() + 60 * 60 * 1000),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
         {
@@ -409,14 +419,14 @@ describe('Submissions API Routes', () => {
           type: 'onlineQuestions',
           content: 'OA after visit 2',
           status: 'approved',
-          approvedAt: new Date('2026-08-21T10:05:00.000Z'),
+          approvedAt: new Date(since.getTime() + 2 * 60 * 60 * 1000),
           submittedBy: { name: 'other', email: 'other@example.com' },
         },
       ]);
 
       const response = await request(app)
         .get('/api/submissions/since-last-login')
-        .query({ since: '2026-08-20T10:00:00.000Z' })
+        .query({ since: since.toISOString() })
         .set('Cookie', authCookieForUser(testUser))
         .expect(200);
 

@@ -1,5 +1,7 @@
 import { jest } from "@jest/globals";
 import jwt from "jsonwebtoken";
+import User1 from "../../models/User1.js";
+import authJWT from "../../middleware/authJWT.js";
 
 describe("production login lock", () => {
   const originalEnv = process.env;
@@ -46,12 +48,19 @@ describe("production login lock", () => {
 
   it("keeps an existing student session in production", async () => {
     process.env.NODE_ENV = "production";
-    const authJWT = (await import("../../middleware/authJWT.js")).default;
+    const user = await User1.create({
+      _id: "507f1f77bcf86cd799439011",
+      googleId: "google-student",
+      email: "student@rvce.edu.in",
+      username: "Student",
+      tokenVersion: 0,
+    });
     const token = jwt.sign(
       {
-        userId: "google-student",
-        email: "student@rvce.edu.in",
-        _id: "507f1f77bcf86cd799439011",
+        userId: user.googleId,
+        email: user.email,
+        _id: String(user._id),
+        tokenVersion: 0,
       },
       process.env.JWT_SECRET
     );
@@ -72,12 +81,19 @@ describe("production login lock", () => {
 
   it("keeps the platform admin session in production", async () => {
     process.env.NODE_ENV = "production";
-    const authJWT = (await import("../../middleware/authJWT.js")).default;
+    const user = await User1.create({
+      _id: "507f1f77bcf86cd799439012",
+      googleId: "google-owner",
+      email: "owner@gmail.com",
+      username: "Owner",
+      tokenVersion: 0,
+    });
     const token = jwt.sign(
       {
-        userId: "google-owner",
-        email: "owner@gmail.com",
-        _id: "507f1f77bcf86cd799439012",
+        userId: user.googleId,
+        email: user.email,
+        _id: String(user._id),
+        tokenVersion: 0,
       },
       process.env.JWT_SECRET
     );

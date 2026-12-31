@@ -19,6 +19,7 @@ import {
   jobsLimiter,
 } from "../middleware/rateLimiter.js";
 import sanitizeInput from "../middleware/sanitizeInput.js";
+import csrfOriginCheck from "../middleware/csrfOriginCheck.js";
 dotenv.config();
 
 import "../services/passport.js";
@@ -144,6 +145,7 @@ export function applySharedHttpMiddleware(app, options = {}) {
     return sanitizeInput(req, res, next);
   });
   app.use(cookieParser());
+  app.use(csrfOriginCheck);
   app.use(passport.initialize());
 }
 

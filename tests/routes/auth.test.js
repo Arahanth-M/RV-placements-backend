@@ -74,18 +74,26 @@ describe('Authentication Routes', () => {
     });
   });
 
-  describe('GET /api/auth/logout', () => {
-    it('should redirect (JWT cleared in browser via cookie)', async () => {
+  describe('POST /api/auth/logout', () => {
+    it('should reject GET logout so a cross-site visit cannot sign the user out', async () => {
       const response = await request(app)
         .get('/api/auth/logout')
+        .expect(405);
+
+      expect(response.body.error).toMatch(/POST/i);
+    });
+
+    it('should redirect (JWT cleared in browser via cookie)', async () => {
+      const response = await request(app)
+        .post('/api/auth/logout')
         .expect(302);
 
-      expect(response.headers.location).toMatch(/localhost|lastminuteplacementprep\.in/);
+      expect(response.headers.location).toMatch(/localhost|127\.0\.0\.1|lastminuteplacementprep\.in/);
     });
 
     it('should return JSON when Accept is application/json', async () => {
       const response = await request(app)
-        .get('/api/auth/logout')
+        .post('/api/auth/logout')
         .set('Accept', 'application/json')
         .expect(200);
 

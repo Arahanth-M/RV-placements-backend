@@ -3,6 +3,7 @@ import authJWT from "../middleware/authJWT.js";
 import checkBetaAccess from "../middleware/checkBetaAccess.js";
 import authorize from "../middleware/authorize.js";
 import requireAdmin from "../middleware/requireAdmin.js";
+import { isSpcActor } from "../utils/spcCluster.js";
 import Student from "../models/Student.js";
 import PlacementData from "../models/PlacementData.js";
 import {
@@ -50,6 +51,20 @@ router.get(
         return res
           .status(404)
           .json({ error: "Student not found with the provided USN" });
+      }
+
+      const canLookupAnyUsn =
+        req.user?.isAdminSession === true || isSpcActor(req.user);
+      if (!canLookupAnyUsn) {
+        const callerEmail = String(req.user?.email || "")
+          .trim()
+          .toLowerCase();
+        const recordEmail = String(studentRecord.email || "")
+          .trim()
+          .toLowerCase();
+        if (!callerEmail || callerEmail !== recordEmail) {
+          return res.status(403).json({ error: "Forbidden" });
+        }
       }
 
       const placements = await PlacementData.find({

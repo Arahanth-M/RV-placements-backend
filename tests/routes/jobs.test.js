@@ -1,29 +1,12 @@
 import request from "supertest";
-import jwt from "jsonwebtoken";
 import app from "../../server.js";
-import { config } from "../../config/constants.js";
 import JobOpening from "../../models/JobOpening.js";
+import { signInTestUser } from "../helpers/sessionAuth.js";
 
 const BASE = "/api/jobs";
 
-function cookieFor(claims) {
-  const token = jwt.sign(
-    { _id: "507f1f77bcf86cd799439011", role: "student", isAdminSession: false, ...claims },
-    config.JWT_SECRET,
-    { expiresIn: "1h" }
-  );
-  return `token=${token}`;
-}
-
-const studentCookie = cookieFor({ userId: "student-1", email: "student1@gmail.com" });
-const adminCookie = cookieFor({
-  userId: "owner-google",
-  email: "owner@gmail.com",
-  role: "admin",
-  isAdminSession: true,
-  isSuperAdmin: true,
-  adminScope: "platform",
-});
+let studentCookie;
+let adminCookie;
 
 function job(externalId, overrides = {}) {
   return {
@@ -132,6 +115,21 @@ describe("POST /api/jobs/:id/click", () => {
 });
 
 describe("admin job routes", () => {
+  beforeEach(async () => {
+    ({ cookie: studentCookie } = await signInTestUser({
+      email: "student1@gmail.com",
+      googleId: "student-1",
+    }));
+    ({ cookie: adminCookie } = await signInTestUser(
+      {
+        email: "owner@gmail.com",
+        googleId: "owner-google",
+        username: "Owner",
+      },
+      { isAdminSession: true, adminScope: "platform", isSuperAdmin: true }
+    ));
+  });
+
   it("rejects anonymous and student users", async () => {
     expect((await request(app).get(`${BASE}/admin/sync-runs`)).status).toBe(401);
     const res = await request(app).get(`${BASE}/admin/sync-runs`).set("Cookie", [studentCookie]);

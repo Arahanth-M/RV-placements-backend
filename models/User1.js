@@ -95,6 +95,15 @@ const user1Schema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    /**
+     * Incremented on logout and role changes so previously issued JWTs stop working.
+     * Missing values are treated as 0.
+     */
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

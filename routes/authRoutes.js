@@ -56,6 +56,11 @@ import {
   pendingPrivacyCookieOptions,
   signPendingPrivacyRegistration,
 } from "../services/pendingPrivacyRegistration.js";
+import {
+  SESSION_COOKIE_MAX_AGE_MS,
+  SESSION_JWT_EXPIRES_IN,
+  bumpTokenVersionByUserId,
+} from "../utils/sessionAuth.js";
 
 const router = express.Router();
 
@@ -112,7 +117,7 @@ const parseAge18QueryFlag = (req) => {
   return raw === "1" || raw === "true" || raw === "yes";
 };
 
-const JWT_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const JWT_COOKIE_MAX_AGE_MS = SESSION_COOKIE_MAX_AGE_MS;
 
 /** Must match set + clear options or browsers keep the JWT after logout. */
 const tokenCookieOptions = (overrides = {}) => ({
@@ -145,7 +150,9 @@ const setTokenCookie = (res, user, options = {}) => {
     ...options,
     previousLastLoginAt,
   });
-  const token = jwt.sign(payload, config.JWT_SECRET, { expiresIn: "7d" });
+  const token = jwt.sign(payload, config.JWT_SECRET, {
+    expiresIn: SESSION_JWT_EXPIRES_IN,
+  });
   res.cookie(
     "token",
     token,
@@ -881,7 +888,22 @@ router.get("/accounts", authJWT, async (req, res) => {
   }
 });
 
-router.get("/logout", (req, res) => {
+router.get("/logout", (_req, res) => {
+  return res.status(405).json({ error: "Use POST to log out" });
+});
+
+router.post("/logout", async (req, res) => {
+  try {
+    const token = req.cookies?.token;
+    if (token && config.JWT_SECRET) {
+      const decoded = jwt.verify(token, config.JWT_SECRET);
+      if (decoded?._id) {
+        await bumpTokenVersionByUserId(decoded._id);
+      }
+    }
+  } catch {
+    // Cookie may already be expired or revoked; still clear it below.
+  }
   clearTokenCookie(res);
   const accept = String(req.get("Accept") || "");
   // Axios logout sends Accept: application/json — avoid HTML redirect so the
