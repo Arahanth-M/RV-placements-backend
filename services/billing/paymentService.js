@@ -3,10 +3,16 @@ import PaymentOrder from "../../models/PaymentOrder.js";
 import Entitlement from "../../models/Entitlement.js";
 import { parseGeneralCompanyCategoryParam } from "../../utils/generalCompanyCategory.js";
 import {
+  BILLING_DURATION_MONTHS,
   formatGstCheckoutDescription,
   getBillingPlan,
   isCatalogBillingPlan,
+  PLAN_IDS,
+  splitTaxInclusiveInr,
 } from "../../config/billingPlans.js";
+import OnlineTestAttempt from "../../models/OnlineTestAttempt.js";
+import CompanyStatic from "../../models/CompanyStatic.js";
+import mongoose from "mongoose";
 import {
   getRazorpayInstance,
   getRazorpayKeyId,
@@ -15,8 +21,10 @@ import {
 } from "./razorpayClient.js";
 import { quotePlanPurchase } from "./upgradeQuote.js";
 import {
+  addMonths,
   grantEntitlementFromPlan,
   listActiveEntitlements,
+  summarizeEntitlements,
 } from "./entitlementService.js";
 import { alreadyOwnsPlan, getGeneralAccessSnapshot } from "./accessService.js";
 
@@ -45,9 +53,75 @@ export function verifyWebhookSignature(rawBody, signature) {
   return timingSafeEqualHex(expected, signature);
 }
 
+const DEVOMATION_AI_COMPANY_NAME = "Devomation AI";
+
+async function findDevomationAiCompanyId() {
+  const row = await CompanyStatic.findOne({ name: DEVOMATION_AI_COMPANY_NAME })
+    .select({ _id: 1 })
+    .lean();
+  return row?._id ? String(row._id) : "";
+}
+
+async function grantDevomationAiCardIfNeeded(order) {
+  const userId = String(order?.userId || "").trim();
+  if (!userId) return null;
+  const companyId = await findDevomationAiCompanyId();
+  if (!companyId) return null;
+
+  const now = new Date();
+  const summary = summarizeEntitlements(await listActiveEntitlements(userId, now), now);
+  if (summary.allCards) return null;
+  if ((summary.unlockedCompanyIds || []).includes(companyId)) return null;
+
+  const existing = await Entitlement.findOne({
+    userId,
+    planId: PLAN_IDS.ONLINE_TEST_REVIEW,
+    unlockedCompanyIds: companyId,
+    expiresAt: { $gt: now },
+  }).lean();
+  if (existing) return existing;
+
+  return Entitlement.create({
+    userId,
+    planId: PLAN_IDS.ONLINE_TEST_REVIEW,
+    categoryId: "",
+    grants: {
+      allCards: false,
+      mocks: false,
+      prepPath: false,
+      behavioralCoach: false,
+      peerSessions: false,
+    },
+    unlockedCompanyIds: [companyId],
+    startsAt: now,
+    expiresAt: addMonths(now, BILLING_DURATION_MONTHS),
+    paymentOrderId: order._id,
+    razorpayPaymentId: String(order.razorpayPaymentId || ""),
+    source: "razorpay",
+  });
+}
+
+async function unlockOnlineTestReview(order) {
+  const testId = String(order?.onlineTestId || "").trim();
+  if (!mongoose.Types.ObjectId.isValid(testId)) return null;
+  await OnlineTestAttempt.updateOne(
+    {
+      testId,
+      userId: String(order.userId),
+      status: "submitted",
+    },
+    { $set: { reviewUnlockedAt: new Date() } }
+  );
+  await grantDevomationAiCardIfNeeded(order);
+  return { onlineTestId: testId, reviewUnlocked: true };
+}
+
 async function grantIfNeeded(order, paymentId) {
   if (!order) return null;
   if (order.status === "paid") {
+    if (order.planId === PLAN_IDS.ONLINE_TEST_REVIEW) {
+      return unlockOnlineTestReview(order);
+    }
     const existing = await Entitlement.findOne({
       userId: order.userId,
       razorpayPaymentId: paymentId,
@@ -69,11 +143,18 @@ async function grantIfNeeded(order, paymentId) {
   );
 
   if (!updated) {
+    if (order.planId === PLAN_IDS.ONLINE_TEST_REVIEW) {
+      return unlockOnlineTestReview(order);
+    }
     return Entitlement.findOne({
       userId: order.userId,
       razorpayPaymentId: paymentId,
       planId: order.planId,
     }).lean();
+  }
+
+  if (updated.planId === PLAN_IDS.ONLINE_TEST_REVIEW) {
+    return unlockOnlineTestReview(updated);
   }
 
   return grantEntitlementFromPlan({
@@ -290,4 +371,113 @@ export async function quoteForUser({ userId, planId, categoryId }) {
     categoryId: category,
   });
   return { owned, quote };
+}
+
+export function onlineTestReviewOffer() {
+  const plan = getBillingPlan(PLAN_IDS.ONLINE_TEST_REVIEW);
+  const tax = splitTaxInclusiveInr(plan.priceInr);
+  return {
+    planId: plan.id,
+    name: plan.name,
+    compareAtInr: plan.compareAtInr,
+    payableInr: tax.totalInr,
+    baseInr: tax.baseInr,
+    gstInr: tax.gstInr,
+    gstRate: tax.gstRate,
+    taxInclusive: true,
+    offerLabel: "New Year offer",
+  };
+}
+
+export async function createOnlineTestReviewOrder({ userId, email, testId }) {
+  if (!isRazorpayConfigured()) {
+    const err = new Error("Payment gateway is not configured.");
+    err.code = "RAZORPAY_NOT_CONFIGURED";
+    err.status = 503;
+    throw err;
+  }
+  if (!mongoose.Types.ObjectId.isValid(String(testId || ""))) {
+    const err = new Error("Invalid test id.");
+    err.code = "INVALID_ID";
+    err.status = 400;
+    throw err;
+  }
+  const attempt = await OnlineTestAttempt.findOne({
+    testId,
+    userId: String(userId),
+  })
+    .select({ status: 1, reviewUnlockedAt: 1 })
+    .lean();
+  if (!attempt) {
+    const err = new Error("You have not started this test.");
+    err.code = "ATTEMPT_NOT_FOUND";
+    err.status = 404;
+    throw err;
+  }
+  if (attempt.status !== "submitted") {
+    const err = new Error("Submit the test before unlocking the score and explanations.");
+    err.code = "ATTEMPT_OPEN";
+    err.status = 409;
+    throw err;
+  }
+  if (attempt.reviewUnlockedAt) {
+    const err = new Error("Score and explanations are already unlocked for this test.");
+    err.code = "ALREADY_OWNED";
+    err.status = 409;
+    throw err;
+  }
+
+  const plan = getBillingPlan(PLAN_IDS.ONLINE_TEST_REVIEW);
+  const tax = splitTaxInclusiveInr(plan.priceInr);
+  const instance = getRazorpayInstance();
+  const receipt = `otr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const checkoutDescription = `${plan.name}: New Year offer ₹${tax.totalInr} including tax (was ₹${plan.compareAtInr})`;
+  const razorpayOrder = await instance.orders.create({
+    amount: tax.totalPaise,
+    currency: "INR",
+    receipt: receipt.slice(0, 40),
+    notes: {
+      userId: String(userId),
+      planId: plan.id,
+      onlineTestId: String(testId),
+      totalInr: String(tax.totalInr),
+      breakdown: checkoutDescription,
+    },
+  });
+
+  const doc = await PaymentOrder.create({
+    userId: String(userId),
+    email: String(email || ""),
+    planId: plan.id,
+    categoryId: "",
+    onlineTestId: String(testId),
+    listPricePaise: tax.totalPaise,
+    creditPaise: 0,
+    basePaise: tax.basePaise,
+    gstPaise: tax.gstPaise,
+    amountPaise: tax.totalPaise,
+    currency: "INR",
+    razorpayOrderId: razorpayOrder.id,
+    status: "created",
+    notes: { receipt, checkoutDescription, gstRate: tax.gstRate, taxInclusive: true },
+  });
+
+  return {
+    order: {
+      id: String(doc._id),
+      razorpayOrderId: razorpayOrder.id,
+      amountPaise: tax.totalPaise,
+      currency: "INR",
+      planId: plan.id,
+      onlineTestId: String(testId),
+      baseInr: tax.baseInr,
+      gstInr: tax.gstInr,
+      gstRate: tax.gstRate,
+      payableInr: tax.totalInr,
+      checkoutDescription,
+    },
+    keyId: getRazorpayKeyId(),
+    plan: { id: plan.id, name: plan.name },
+    offer: onlineTestReviewOffer(),
+  };
 }

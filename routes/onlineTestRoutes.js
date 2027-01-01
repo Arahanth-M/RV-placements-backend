@@ -4,16 +4,22 @@ import authJWT from "../middleware/authJWT.js";
 import validateRequest from "../middleware/validateRequest.js";
 import {
   getAttemptView,
+  getStudentReview,
   getTestForStudent,
+  heartbeatAttempt,
   listTestsForStudent,
   recordViolation,
   saveAnswer,
   startAttempt,
   submitAttempt,
 } from "../services/onlineTestService.js";
+import { createOnlineTestReviewOrder } from "../services/billing/paymentService.js";
+import { FEATURE_CONSENT_IDS } from "../config/featureConsents.js";
+import { hasFeatureConsent } from "../services/featureConsentService.js";
 import {
   onlineTestAnswerSchema,
   onlineTestStartSchema,
+  onlineTestSubmitSchema,
   onlineTestViolationSchema,
 } from "../validations/onlineTest.validation.js";
 
@@ -129,12 +135,56 @@ router.post(
   }
 );
 
-router.post("/:testId/attempt/submit", async (req, res) => {
+router.post("/:testId/attempt/heartbeat", async (req, res) => {
   try {
-    const result = await submitAttempt(req.user, req.params.testId);
+    const result = await heartbeatAttempt(req.user, req.params.testId);
     return res.json({ success: true, ...result });
   } catch (error) {
-    return sendError(res, error, "Could not submit the test.", "submit");
+    return sendError(res, error, "Could not keep the test session alive.", "heartbeat");
+  }
+});
+
+router.post(
+  "/:testId/attempt/submit",
+  validateRequest(onlineTestSubmitSchema),
+  async (req, res) => {
+    try {
+      const result = await submitAttempt(req.user, req.params.testId, req.body);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      return sendError(res, error, "Could not submit the test.", "submit");
+    }
+  }
+);
+
+router.get("/:testId/review", async (req, res) => {
+  try {
+    const data = await getStudentReview(req.user, req.params.testId);
+    return res.json({ success: true, ...data });
+  } catch (error) {
+    return sendError(res, error, "Could not load the score and explanations.", "review");
+  }
+});
+
+router.post("/:testId/review/order", async (req, res) => {
+  try {
+    const consented = await hasFeatureConsent(req.user?._id, FEATURE_CONSENT_IDS.BILLING_CHECKOUT);
+    if (!consented) {
+      return res.status(403).json({
+        error:
+          "Consent is required to process checkout and store billing records. Accept the payment consent and try again.",
+        code: "FEATURE_CONSENT_REQUIRED",
+        feature: FEATURE_CONSENT_IDS.BILLING_CHECKOUT,
+      });
+    }
+    const result = await createOnlineTestReviewOrder({
+      userId: req.user?.userId,
+      email: req.user?.email,
+      testId: req.params.testId,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (error) {
+    return sendError(res, error, "Could not start checkout.", "review order");
   }
 });
 

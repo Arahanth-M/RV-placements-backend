@@ -1,0 +1,429 @@
+[
+  {
+    "text": "What is the output of this code?\n\nnums = [1, 2, 3]\nprint(nums[1:])",
+    "options": [
+      "[1, 2]",
+      "[2, 3]",
+      "[1, 2, 3]",
+      "[3]"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "Python list indexes start at 0, so nums[0] is 1, nums[1] is 2, and nums[2] is 3. The slice nums[1:] starts at index 1 and continues to the end of the list, so it returns [2, 3]. It does not include the first item."
+  },
+  {
+    "text": "Which of these is an immutable type in Python?",
+    "options": [
+      "list",
+      "dict",
+      "set",
+      "tuple"
+    ],
+    "correct": [
+      "D"
+    ],
+    "topic": "python",
+    "explanation": "A tuple is immutable: after it is created you cannot add, remove, or replace its items. Lists, dictionaries, and sets are mutable, so their contents can change in place. That is why the immutable type here is tuple."
+  },
+  {
+    "text": "What is the output?\n\nprint(bool([]), bool([0]), bool(\"\"))",
+    "options": [
+      "False False False",
+      "False True False",
+      "True True False",
+      "False True True"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "bool([]) is False because an empty list is falsy, and bool(\"\") is False because an empty string is falsy. bool([0]) is True because the list is not empty; the 0 inside it does not make the list itself empty. The printed result is False True False."
+  },
+  {
+    "text": "What does dict.get(\"x\", 0) return if \"x\" is not a key in the dictionary?",
+    "options": [
+      "None",
+      "0",
+      "KeyError",
+      "False"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "dict.get(key, default) returns the value for the key if it exists. If the key is missing, it returns the default you passed instead of raising an error. Here \"x\" is missing, so get(\"x\", 0) returns 0. It does not return None and it does not raise KeyError."
+  },
+  {
+    "text": "What is the output?\n\nprint(type((1)))\nprint(type((1,)))",
+    "options": [
+      "<class 'tuple'> then <class 'tuple'>",
+      "<class 'int'> then <class 'tuple'>",
+      "<class 'tuple'> then <class 'int'>",
+      "<class 'list'> then <class 'tuple'>"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "(1) is just the integer 1 inside parentheses, so type((1)) is int. A one-element tuple needs a trailing comma: (1,). So type((1,)) is tuple. The two prints are <class 'int'> then <class 'tuple'>."
+  },
+  {
+    "text": "Which method removes and returns the last item of a list?",
+    "options": [
+      "remove()",
+      "pop()",
+      "discard()",
+      "delete()"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "list.pop() removes and returns the last item by default. remove(value) deletes the first matching value and returns None. discard() is a set method, and lists do not have a delete() method. The method that removes and returns the last list item is pop()."
+  },
+  {
+    "text": "What is the output?\n\na = [1, 2]\nb = a\nb.append(3)\nprint(a)",
+    "options": [
+      "[1, 2]",
+      "[1, 2, 3]",
+      "[3]",
+      "Error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "b = a does not copy the list. Both names refer to the same list object. When b.append(3) runs, that shared list becomes [1, 2, 3], so print(a) also shows [1, 2, 3]."
+  },
+  {
+    "text": "What is the output?\n\nprint(\"Python\"[::-1])",
+    "options": [
+      "Python",
+      "nohtyP",
+      "Pto",
+      "Error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "A slice with step -1 walks the sequence from the end back to the start. \"Python\"[::-1] therefore produces the characters in reverse order: n, o, h, t, y, P, which is \"nohtyP\". It does not leave the string unchanged and it does not raise an error."
+  },
+  {
+    "text": "Which keyword is used to handle an exception in Python?",
+    "options": [
+      "catch",
+      "except",
+      "rescue",
+      "error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "Python handles exceptions with try, except, else, and finally. except is the keyword that catches a raised exception. catch, rescue, and error are used in other languages; they are not Python keywords."
+  },
+  {
+    "text": "What is the output?\n\ndef f(x, items=[]):\n    items.append(x)\n    return items\nprint(f(1))\nprint(f(2))",
+    "options": [
+      "[1] then [2]",
+      "[1] then [1, 2]",
+      "[1, 2] then [1, 2]",
+      "Error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "The default list items=[] is created once, when the function is defined, not on each call. The first call appends 1 and returns [1]. The second call reuses that same list, appends 2, and returns [1, 2]. That is why the second print is [1, 2], not [2]."
+  },
+  {
+    "text": "What does range(1, 6, 2) produce?",
+    "options": [
+      "1 2 3 4 5",
+      "1 3 5",
+      "2 4 6",
+      "1 3 5 7"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "range(start, stop, step) starts at start, moves by step, and stops before stop. range(1, 6, 2) starts at 1, adds 2 each time, and stops before 6, so it produces 1, 3, 5. It does not include 6 or 7."
+  },
+  {
+    "text": "Which statement about Python sets is true?",
+    "options": [
+      "A set keeps insertion order and allows duplicates",
+      "A set stores unique unordered items",
+      "A set can contain a list as an element",
+      "A set is indexed like a list"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "A set stores unique items and is not indexed like a list, so you cannot ask for set[0]. Duplicate values are discarded. A list is unhashable, so it cannot be a set element. The true statement is that a set stores unique items."
+  },
+  {
+    "text": "What is the output?\n\nprint({x: x * x for x in range(3)})",
+    "options": [
+      "{0, 1, 4}",
+      "{0: 0, 1: 1, 2: 4}",
+      "[0, 1, 4]",
+      "{1: 1, 2: 4, 3: 9}"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "This is a dictionary comprehension. range(3) yields 0, 1, and 2, and each key is mapped to its square, so the result is {0: 0, 1: 1, 2: 4}. It is not a set, not a list, and it does not start at 1."
+  },
+  {
+    "text": "What is the purpose of the self parameter in an instance method?",
+    "options": [
+      "It makes the method private",
+      "It refers to the current instance of the class",
+      "It creates a new class",
+      "It imports the class module"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "self is the instance the method was called on. When you write obj.method(), Python passes obj as self automatically, so the method can read and update that object's attributes. self does not make the method private and it does not create a new class."
+  },
+  {
+    "text": "What is the output?\n\nprint(\"a,b,c\".split(\",\"))",
+    "options": [
+      "[\"a,b,c\"]",
+      "[\"a\", \"b\", \"c\"]",
+      "(\"a\", \"b\", \"c\")",
+      "a b c"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "str.split(\",\") splits the string wherever a comma appears and returns a list of the pieces. \"a,b,c\".split(\",\") therefore returns [\"a\", \"b\", \"c\"]. It returns a list, not a tuple, and it does not keep the original unsplit string."
+  },
+  {
+    "text": "Which of these opens a file and closes it automatically when the block ends?",
+    "options": [
+      "open(\"data.txt\")",
+      "with open(\"data.txt\") as f:",
+      "file.open(\"data.txt\")",
+      "read(\"data.txt\")"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "with open(\"data.txt\") as f: uses the file as a context manager. When the with block ends, Python closes the file automatically, even if an error happened inside the block. A bare open(\"data.txt\") does not close the file for you."
+  },
+  {
+    "text": "What is the output?\n\nprint(3 * \"ab\")",
+    "options": [
+      "ababab",
+      "abab",
+      "aaabbb",
+      "Error"
+    ],
+    "correct": [
+      "A"
+    ],
+    "topic": "python",
+    "explanation": "Multiplying a string by an integer repeats that string. 3 * \"ab\" concatenates \"ab\" three times, which is \"ababab\". It does not add the numbers, and it does not produce \"aaabbb\"."
+  },
+  {
+    "text": "What does enumerate([\"a\", \"b\"]) yield on the first iteration?",
+    "options": [
+      "\"a\"",
+      "(0, \"a\")",
+      "(1, \"a\")",
+      "[0, \"a\"]"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "enumerate(iterable) yields (index, item) pairs and starts at 0 by default. The first item of [\"a\", \"b\"] is \"a\" at index 0, so the first pair is (0, \"a\"). It is a tuple, not the bare string and not a list."
+  },
+  {
+    "text": "Which statement about is and == is true?",
+    "options": [
+      "is compares values, == compares identity",
+      "== compares values, is compares identity",
+      "They always mean the same thing",
+      "is can be used only with numbers"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "== compares values: it is true when two objects look equal. is compares identity: it is true only when both names refer to the same object in memory. They do not always mean the same thing, and is is not limited to numbers."
+  },
+  {
+    "text": "What is the output?\n\nnums = [1, 2, 3]\nprint([n * 2 for n in nums if n > 1])",
+    "options": [
+      "[2, 4, 6]",
+      "[4, 6]",
+      "[1, 2, 3]",
+      "[2, 3]"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "The list comprehension keeps a value only when the if condition is true. From [1, 2, 3], only 2 and 3 are greater than 1. Those values are then doubled, giving [4, 6]. 1 is skipped, so the result is not [2, 4, 6]."
+  },
+  {
+    "text": "What is a lambda in Python?",
+    "options": [
+      "A named function defined with def",
+      "A small anonymous function",
+      "A class constructor",
+      "A module import alias"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "A lambda is a small anonymous function written as lambda arguments: expression. For example, lambda x: x + 1 returns x + 1 without using def. It is not a named function, a class constructor, or an import alias."
+  },
+  {
+    "text": "What is the output?\n\nprint(list(zip([1, 2, 3], [\"a\", \"b\"])))",
+    "options": [
+      "[(1, \"a\"), (2, \"b\"), (3, None)]",
+      "[(1, \"a\"), (2, \"b\")]",
+      "[(1, 2, 3), (\"a\", \"b\")]",
+      "Error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "zip pairs items from each input and stops when the shortest input ends. [1, 2, 3] and [\"a\", \"b\"] produce (1, \"a\") and (2, \"b\"). The leftover 3 has no partner, so it is dropped. The result is [(1, \"a\"), (2, \"b\")], not a pair with None."
+  },
+  {
+    "text": "Which block always runs, whether or not an exception occurred?",
+    "options": [
+      "except",
+      "else",
+      "finally",
+      "raise"
+    ],
+    "correct": [
+      "C"
+    ],
+    "topic": "python",
+    "explanation": "finally always runs after the try block, whether or not an exception was raised, and even if the function returns from try or except. except runs only when a matching exception occurred. else runs only when no exception occurred."
+  },
+  {
+    "text": "What is the output?\n\nd = {\"a\": 1}\nd[\"b\"] = 2\nprint(len(d))",
+    "options": [
+      "1",
+      "2",
+      "3",
+      "Error"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "The dictionary starts as {\"a\": 1}, so its length is 1. Assigning d[\"b\"] = 2 adds a new key, because \"b\" was not already present. The dictionary is now {\"a\": 1, \"b\": 2}, and len(d) is 2."
+  },
+  {
+    "text": "What does *args collect in a function definition?",
+    "options": [
+      "Keyword arguments as a dictionary",
+      "Extra positional arguments as a tuple",
+      "Only the first argument",
+      "Global variables"
+    ],
+    "correct": [
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "*args collects extra positional arguments into a tuple. **kwargs collects extra keyword arguments into a dictionary. *args does not collect keyword arguments, and it does not keep only the first argument."
+  },
+  {
+    "text": "Which of these are mutable built-in types? (Select all that apply)",
+    "options": [
+      "list",
+      "tuple",
+      "dict",
+      "str"
+    ],
+    "correct": [
+      "A",
+      "C"
+    ],
+    "topic": "python",
+    "explanation": "A mutable type can be changed in place after it is created. Lists and dictionaries are mutable, so list and dict are the correct choices. Tuples and strings are immutable: you cannot change their contents without creating a new object."
+  },
+  {
+    "text": "Which of these create a shallow copy of the list nums? (Select all that apply)",
+    "options": [
+      "nums.copy()",
+      "nums[:]",
+      "nums",
+      "list(nums)"
+    ],
+    "correct": [
+      "A",
+      "B",
+      "D"
+    ],
+    "topic": "python",
+    "explanation": "nums.copy(), nums[:], and list(nums) each create a new list with the same elements, which is a shallow copy. Assigning nums to another name only copies the reference, so both names still point to the original list. The copy-creating choices are copy(), the full slice, and list(nums)."
+  },
+  {
+    "text": "Which statements about Python dictionaries are true? (Select all that apply)",
+    "options": [
+      "Keys must be unique",
+      "Keys must be hashable",
+      "Values must be unique",
+      "A list can be used as a key"
+    ],
+    "correct": [
+      "A",
+      "B"
+    ],
+    "topic": "python",
+    "explanation": "Dictionary keys must be unique, so assigning the same key twice replaces the old value. Keys must also be hashable, which is why a string or number can be a key but a list cannot. Values may repeat, so values do not have to be unique."
+  },
+  {
+    "text": "Which of these expressions evaluate to True? (Select all that apply)",
+    "options": [
+      "bool(0)",
+      "bool(\"0\")",
+      "bool([])",
+      "bool([0])"
+    ],
+    "correct": [
+      "B",
+      "D"
+    ],
+    "topic": "python",
+    "explanation": "bool(0) is False because the number 0 is falsy, and bool([]) is False because an empty list is falsy. bool(\"0\") is True because a non-empty string is truthy even when its characters are 0. bool([0]) is True because the list is not empty. The expressions that evaluate to True are bool(\"0\") and bool([0])."
+  },
+  {
+    "text": "Which statements about a Python for loop over a list are true? (Select all that apply)",
+    "options": [
+      "It visits each item in order",
+      "Changing the loop variable updates the original list item for immutable items such as integers",
+      "break exits the loop immediately",
+      "continue skips the rest of the current iteration"
+    ],
+    "correct": [
+      "A",
+      "C",
+      "D"
+    ],
+    "topic": "python",
+    "explanation": "A for loop over a list visits each item in order. break leaves the loop immediately, and continue skips the rest of the current iteration. Rebinding the loop variable, for example n = n + 1, does not change an integer already stored in the list, because integers are immutable."
+  }
+]

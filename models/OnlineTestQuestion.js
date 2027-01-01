@@ -42,6 +42,8 @@ const onlineTestQuestionSchema = new mongoose.Schema(
     },
     /** Groups questions into a bank that a test draws from (e.g. "aptitude-dec-2026"). */
     bankTag: { type: String, required: true, trim: true, lowercase: true, maxlength: 80 },
+    /** Optional subject tag used when a hiring test must include a topic quota, e.g. "python". */
+    topic: { type: String, trim: true, lowercase: true, maxlength: 40, default: "" },
     isActive: { type: Boolean, default: true },
     /** Shown after a practice mock is submitted. Never send this while a test is in progress. */
     explanation: { type: String, trim: true, maxlength: 4000, default: "" },
@@ -50,6 +52,7 @@ const onlineTestQuestionSchema = new mongoose.Schema(
 );
 
 onlineTestQuestionSchema.index({ bankTag: 1, isActive: 1 });
+onlineTestQuestionSchema.index({ bankTag: 1, isActive: 1, topic: 1 });
 
 export default mongoose.model(
   "OnlineTestQuestion",

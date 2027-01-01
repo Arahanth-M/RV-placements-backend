@@ -6,10 +6,17 @@ export const ONLINE_TEST_DURATION_MINUTES = 60;
 export const ONLINE_TEST_DEFAULT_MAX_VIOLATIONS = 3;
 export const ONLINE_TEST_STATUSES = ["draft", "published", "archived"];
 export const ACCESS_CODE_RE = /^\d{6}$/;
+/** Students may start only until this many minutes before closesAt. */
+export const ONLINE_TEST_LAST_START_LEAD_MINUTES = 30;
+/** A disconnected student has this long to reconnect before the attempt is submitted. */
+export const ONLINE_TEST_DISCONNECT_GRACE_MS = 30_000;
+/** If a bank has Python questions, each new hiring test includes at least this many. */
+export const ONLINE_TEST_MIN_PYTHON_QUESTIONS = 10;
+export const ONLINE_TEST_PYTHON_TOPIC = "python";
 
 /**
- * A scheduled hiring test for one institution. Students may start any time
- * between opensAt and closesAt and always get the full durationMinutes from
+ * A scheduled hiring test for one institution. Students may start from opensAt
+ * until 30 minutes before closesAt, and always get the full durationMinutes from
  * their own start. Only students who enter this test's accessCode can start it.
  */
 const onlineTestSchema = new mongoose.Schema(

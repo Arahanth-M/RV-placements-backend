@@ -204,7 +204,15 @@ function summaryWithoutPaidGrants() {
     peerSessions: false,
     peerSessionsUntil: null,
     categories: {},
+    unlockedCompanyIds: [],
   };
+}
+
+export function hasUnlockedCompanyId(summary, companyId) {
+  const id = String(companyId || "").trim();
+  if (!id) return false;
+  const ids = Array.isArray(summary?.unlockedCompanyIds) ? summary.unlockedCompanyIds : [];
+  return ids.some((value) => String(value) === id);
 }
 
 /** Unlimited behavioural coach: paid category unlock, all-cards plans, or explicit grant. */
@@ -378,7 +386,10 @@ export async function getGeneralAccessSnapshot(userId, now = new Date(), user = 
     testEmailDurationHours: grant ? Number(grant.durationHours) || null : null,
     freeChallengeRemaining: grant ? (challengeUsed ? 0 : 1) : null,
     freeBehavioralRemaining,
-    hasAnyPaidPlan: Boolean(entitlements?.length) && !grant,
+    hasAnyPaidPlan:
+      Boolean(
+        (entitlements || []).some((row) => String(row?.planId || "") !== PLAN_IDS.ONLINE_TEST_REVIEW)
+      ) && !grant,
   };
 }
 
@@ -419,7 +430,11 @@ export async function evaluateCompanyCardAccess({ userId, companyId, user, now =
   }
   const isTeaser = await isTeaserCompanyId(company._id);
   const snapshot = await getGeneralAccessSnapshot(userId, now, user);
-  if (isTeaser || hasCategoryAccess(snapshot.summary, company.categoryId)) {
+  if (
+    isTeaser ||
+    hasCategoryAccess(snapshot.summary, company.categoryId) ||
+    hasUnlockedCompanyId(snapshot.summary, company._id)
+  ) {
     return { allowed: true, isTeaser, bypass: false, company, snapshot };
   }
   return {

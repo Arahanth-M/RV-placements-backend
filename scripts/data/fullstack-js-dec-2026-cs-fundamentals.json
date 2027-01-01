@@ -1,0 +1,222 @@
+[
+  {
+    "text": "Threads that belong to the same process share which of these?",
+    "options": [
+      "A separate address space for each thread",
+      "The process address space, including heap memory and open files",
+      "Only the CPU registers",
+      "Nothing; threads never share resources"
+    ],
+    "correct": ["B"],
+    "explanation": "Threads of one process share that process's address space, so they share heap memory, code, and open files. Each thread still has its own stack and registers. Threads do not each get a private address space."
+  },
+  {
+    "text": "A running process issues a blocking disk read and must wait for the data. Which state does it enter?",
+    "options": [
+      "Ready",
+      "Running",
+      "Blocked (waiting)",
+      "Terminated"
+    ],
+    "correct": ["C"],
+    "explanation": "When a process cannot continue until an I/O operation finishes, the OS moves it to the blocked or waiting state. It is not ready, because it cannot run yet, and it has not terminated."
+  },
+  {
+    "text": "What is the main job of a page table?",
+    "options": [
+      "To schedule which process runs next on the CPU",
+      "To map virtual page numbers to physical frame numbers",
+      "To store user passwords in encrypted form",
+      "To compress files before they are written to disk"
+    ],
+    "correct": ["B"],
+    "explanation": "Paging splits memory into pages and frames. The page table records which physical frame currently holds each virtual page, so the MMU can translate addresses. It is not a scheduler, password store, or compressor."
+  },
+  {
+    "text": "Which of these is NOT one of the four necessary conditions for deadlock?",
+    "options": [
+      "Mutual exclusion",
+      "Hold and wait",
+      "Preemption of allocated resources",
+      "Circular wait"
+    ],
+    "correct": ["C"],
+    "explanation": "The four Coffman conditions are mutual exclusion, hold and wait, no preemption, and circular wait. Deadlock needs resources that cannot be taken away, so preemption of allocated resources is not a deadlock condition."
+  },
+  {
+    "text": "P1, P2 and P3 arrive at time 0 in that order, with CPU burst times 5 ms, 3 ms and 2 ms. Under FCFS, what is the waiting time of P3?",
+    "options": [
+      "0 ms",
+      "5 ms",
+      "8 ms",
+      "10 ms"
+    ],
+    "correct": ["C"],
+    "explanation": "FCFS runs P1, then P2, then P3. P3 waits for P1's 5 ms and P2's 3 ms, so its waiting time is 8 ms. 10 ms would be P3's turnaround time, which also includes its own 2 ms burst."
+  },
+  {
+    "text": "Which SQL constraint uniquely identifies each row and does not allow NULL values?",
+    "options": [
+      "FOREIGN KEY",
+      "CHECK",
+      "PRIMARY KEY",
+      "DEFAULT"
+    ],
+    "correct": ["C"],
+    "explanation": "A PRIMARY KEY uniquely identifies each row and cannot contain NULL. A FOREIGN KEY points at another table. CHECK and DEFAULT restrict or fill values, but they do not uniquely identify rows."
+  },
+  {
+    "text": "What does an INNER JOIN return?",
+    "options": [
+      "All rows from both tables, matching or not",
+      "Only the rows that have matching values in both tables",
+      "All rows from the left table, even with no match",
+      "Only rows that exist in the right table and not the left"
+    ],
+    "correct": ["B"],
+    "explanation": "INNER JOIN keeps a result row only when the join condition matches in both tables. Unmatched left or right rows are dropped. Keeping unmatched left rows is a LEFT JOIN, not an INNER JOIN."
+  },
+  {
+    "text": "A table is already in 1NF. When is it also in 2NF?",
+    "options": [
+      "When it has no repeating groups",
+      "When every non-key attribute depends on the whole primary key, not on part of a composite key",
+      "When it has no transitive dependency on a non-key attribute",
+      "When every column is part of the primary key"
+    ],
+    "correct": ["B"],
+    "explanation": "2NF removes partial dependency: a non-key attribute must depend on the entire primary key. No repeating groups is 1NF. Removing transitive dependency is 3NF. Columns do not all need to be part of the key."
+  },
+  {
+    "text": "Transaction T1 reads a row that T2 has updated but not yet committed. What is this problem called?",
+    "options": [
+      "Lost update",
+      "Dirty read",
+      "Phantom read",
+      "Deadlock"
+    ],
+    "correct": ["B"],
+    "explanation": "A dirty read happens when one transaction reads uncommitted data written by another. If that other transaction later rolls back, the first transaction has used a value that never became permanent."
+  },
+  {
+    "text": "Which statement about TCP is true?",
+    "options": [
+      "It is connectionless and does not guarantee delivery",
+      "It is connection-oriented and provides reliable, ordered delivery",
+      "It is used only to resolve domain names",
+      "It does not use port numbers"
+    ],
+    "correct": ["B"],
+    "explanation": "TCP sets up a connection and delivers bytes reliably and in order, using acknowledgements and retransmission. UDP is the connectionless protocol. DNS often uses UDP, and both TCP and UDP use port numbers."
+  },
+  {
+    "text": "What is the main job of DNS?",
+    "options": [
+      "To encrypt HTTP traffic between a browser and a server",
+      "To translate domain names into IP addresses",
+      "To assign MAC addresses to new devices",
+      "To choose the shortest physical cable between two hosts"
+    ],
+    "correct": ["B"],
+    "explanation": "DNS maps human-readable names such as example.com to IP addresses so packets can be routed. Encryption is TLS, MAC assignment is not DNS, and routing is a network-layer job."
+  },
+  {
+    "text": "In the OSI model, which layer provides end-to-end delivery between processes and uses port numbers?",
+    "options": [
+      "Network layer",
+      "Data link layer",
+      "Transport layer",
+      "Physical layer"
+    ],
+    "correct": ["C"],
+    "explanation": "The transport layer, with TCP or UDP, delivers data to the correct process using port numbers. The network layer routes packets by IP address. Data link and physical layers deal with local frames and bits."
+  },
+  {
+    "text": "Which sequence is the TCP three-way handshake?",
+    "options": [
+      "ACK, SYN, FIN",
+      "SYN, SYN-ACK, ACK",
+      "FIN, ACK, SYN",
+      "SYN, ACK, FIN"
+    ],
+    "correct": ["B"],
+    "explanation": "The client sends SYN, the server replies with SYN-ACK, and the client answers with ACK. After those three messages the connection is established. FIN is used later to close the connection."
+  },
+  {
+    "text": "What is the average-case time complexity of searching for a key in a balanced binary search tree with n nodes?",
+    "options": [
+      "O(1)",
+      "O(log n)",
+      "O(n)",
+      "O(n log n)"
+    ],
+    "correct": ["B"],
+    "explanation": "A balanced BST has height O(log n). Search compares the key at each level and discards one subtree, so the average search is O(log n). An unbalanced tree can degrade toward O(n)."
+  },
+  {
+    "text": "Breadth-first search on a graph typically uses which data structure to decide which vertex to visit next?",
+    "options": [
+      "Stack",
+      "Queue",
+      "Only a priority queue",
+      "Only a hash set of edges"
+    ],
+    "correct": ["B"],
+    "explanation": "BFS explores neighbours level by level, so it stores the frontier in a queue: first discovered, first visited. A stack is the usual structure for DFS. A hash set may mark visited nodes, but it does not order the visits."
+  },
+  {
+    "text": "Which statements about a hash table are true? (Select all that apply)",
+    "options": [
+      "Average-case lookup is O(1) with a good hash function",
+      "Two different keys can hash to the same bucket",
+      "Collisions are impossible if the table is large enough",
+      "Worst-case lookup can degrade to O(n)"
+    ],
+    "correct": ["A", "B", "D"],
+    "explanation": "A good hash table gives average O(1) lookup, but collisions still happen and must be handled. If many keys land in one bucket, lookup can degrade to O(n). Making the table larger reduces collisions; it does not make them impossible."
+  },
+  {
+    "text": "Inserting a new node at the head of a singly linked list of n nodes takes how much time?",
+    "options": [
+      "O(1)",
+      "O(log n)",
+      "O(n)",
+      "O(n log n)"
+    ],
+    "correct": ["A"],
+    "explanation": "To insert at the head you create a node, point it at the current head, and update the head pointer. That work does not depend on n, so it is O(1). Walking the whole list would be O(n)."
+  },
+  {
+    "text": "A subclass defines a method with the same name and signature as a method in its parent class. What is this called?",
+    "options": [
+      "Overloading",
+      "Overriding",
+      "Encapsulation",
+      "Compilation"
+    ],
+    "correct": ["B"],
+    "explanation": "Overriding replaces a parent method with a subclass method of the same signature. Overloading uses the same name with different parameters. Encapsulation hides data, and compilation translates source code."
+  },
+  {
+    "text": "What is the 8-bit two's complement representation of -1?",
+    "options": [
+      "00000001",
+      "10000001",
+      "11111111",
+      "11111110"
+    ],
+    "correct": ["C"],
+    "explanation": "Two's complement of 1 is invert 00000001 to 11111110, then add 1, which gives 11111111. That bit pattern is -1 in 8-bit two's complement. 10000001 is a sign-magnitude style encoding, not two's complement."
+  },
+  {
+    "text": "Which SQL clause keeps only those groups whose aggregate value satisfies a condition, after GROUP BY?",
+    "options": [
+      "WHERE",
+      "HAVING",
+      "ORDER BY",
+      "DISTINCT"
+    ],
+    "correct": ["B"],
+    "explanation": "WHERE filters rows before grouping. HAVING filters groups after GROUP BY, for example HAVING COUNT(*) > 5. ORDER BY sorts the result, and DISTINCT removes duplicate rows."
+  }
+]

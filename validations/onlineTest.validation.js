@@ -27,6 +27,10 @@ export const onlineTestViolationSchema = Joi.object({
   detail: Joi.string().trim().allow("").max(200).optional(),
 });
 
+export const onlineTestSubmitSchema = Joi.object({
+  reason: Joi.string().valid("left").optional(),
+});
+
 const lockedAfterCreate = Joi.any().forbidden().messages({
   "any.unknown": "The institution and its code cannot be changed after the test is created.",
 });

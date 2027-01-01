@@ -143,6 +143,25 @@ describe("billing access helpers", () => {
     );
   });
 
+  it("keeps a hiring-test review grant from unlocking every company card", () => {
+    const now = new Date();
+    const later = new Date(now.getTime() + 86400000);
+    const summary = summarizeEntitlements(
+      [
+        {
+          planId: PLAN_IDS.ONLINE_TEST_REVIEW,
+          grants: { allCards: false, mocks: false, prepPath: false },
+          unlockedCompanyIds: ["6b0e67d7c5813c60bd730bac"],
+          expiresAt: later,
+        },
+      ],
+      now
+    );
+    expect(summary.allCards).toBe(false);
+    expect(summary.unlockedCompanyIds).toEqual(["6b0e67d7c5813c60bd730bac"]);
+    expect(hasCategoryAccess(summary, "fintech")).toBe(false);
+  });
+
   it("unlocks paid CS mock tests for the ₹249 plan and every higher plan", () => {
     expect(hasPaidCsMockTestAccess({ allCards: true })).toBe(true);
     expect(hasPaidCsMockTestAccess({ prepPath: true })).toBe(true);

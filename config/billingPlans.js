@@ -28,6 +28,7 @@ export const PLAN_IDS = Object.freeze({
   PREP_PATH: "prep_path",
   MOCKS_PREP: "mocks_prep",
   ALL_PREMIUM: "all_premium",
+  ONLINE_TEST_REVIEW: "online_test_review",
 });
 
 export const BILLING_PLANS = Object.freeze({
@@ -134,6 +135,29 @@ export const BILLING_PLANS = Object.freeze({
       peerSessions: false,
     },
   },
+  /**
+   * Separate add-on: unlock score + explanations for one submitted hiring test.
+   * Not sold on the pricing page and not granted by any other plan.
+   */
+  [PLAN_IDS.ONLINE_TEST_REVIEW]: {
+    id: PLAN_IDS.ONLINE_TEST_REVIEW,
+    name: "Online test score and explanations",
+    description:
+      "See your score and the explanation for each question in one submitted hiring test. Also unlocks the Devomation AI company card if it is not already unlocked.",
+    priceInr: 49,
+    compareAtInr: 129,
+    taxInclusive: true,
+    durationMonths: 0,
+    requiresCategory: false,
+    catalog: false,
+    grants: {
+      allCards: false,
+      mocks: false,
+      prepPath: false,
+      behavioralCoach: false,
+      peerSessions: false,
+    },
+  },
 });
 
 /**
@@ -208,6 +232,22 @@ export function paiseToInr(paise) {
  * rounded to the nearest rupee; GST is adjusted so base + GST = total.
  * @param {number} baseInr
  */
+/** Split a tax-inclusive total into base + GST so base + GST = total. */
+export function splitTaxInclusiveInr(totalInr) {
+  const totalPaise = inrToPaise(Math.max(0, Number(totalInr) || 0));
+  const basePaise = Math.round(totalPaise / (1 + GST_RATE));
+  const gstPaise = Math.max(0, totalPaise - basePaise);
+  return {
+    baseInr: paiseToInr(basePaise),
+    gstInr: paiseToInr(gstPaise),
+    totalInr: paiseToInr(totalPaise),
+    basePaise,
+    gstPaise,
+    totalPaise,
+    gstRate: GST_RATE,
+  };
+}
+
 export function applyGstOnInr(baseInr) {
   const basePaise = inrToPaise(Math.max(0, Number(baseInr) || 0));
   const exactTotalPaise = Math.round(basePaise * (1 + GST_RATE));

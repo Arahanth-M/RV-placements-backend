@@ -31,6 +31,7 @@ export function summarizeEntitlements(rows, now = new Date()) {
   let behavioralCoachUntil = null;
   let peerSessionsUntil = null;
   const categories = {};
+  const unlockedCompanyIds = new Set();
 
   const later = (current, next) => {
     if (!next) return current;
@@ -73,6 +74,10 @@ export function summarizeEntitlements(rows, now = new Date()) {
     if (categoryId) {
       categories[categoryId] = later(categories[categoryId] || null, row.expiresAt);
     }
+    for (const companyId of Array.isArray(row.unlockedCompanyIds) ? row.unlockedCompanyIds : []) {
+      const id = String(companyId || "").trim();
+      if (id) unlockedCompanyIds.add(id);
+    }
   }
 
   return {
@@ -87,6 +92,7 @@ export function summarizeEntitlements(rows, now = new Date()) {
     peerSessions: Boolean(peerSessionsUntil),
     peerSessionsUntil,
     categories,
+    unlockedCompanyIds: [...unlockedCompanyIds],
   };
 }
 

@@ -9,14 +9,19 @@ import mongoose from "mongoose";
 import OnlineTest, {
   ACCESS_CODE_RE,
   ONLINE_TEST_DEFAULT_MAX_VIOLATIONS,
+  ONLINE_TEST_DISCONNECT_GRACE_MS,
   ONLINE_TEST_DURATION_MINUTES,
+  ONLINE_TEST_LAST_START_LEAD_MINUTES,
   ONLINE_TEST_MAX_QUESTIONS,
+  ONLINE_TEST_MIN_PYTHON_QUESTIONS,
   ONLINE_TEST_MIN_QUESTIONS,
+  ONLINE_TEST_PYTHON_TOPIC,
 } from "../models/OnlineTest.js";
 import OnlineTestQuestion from "../models/OnlineTestQuestion.js";
 import OnlineTestAttempt, { VIOLATION_TYPES } from "../models/OnlineTestAttempt.js";
 
-export const ONLINE_TEST_CONSENT_VERSION = "2026-12-v2";
+export const ONLINE_TEST_CONSENT_VERSION = "2027-01-v2";
+export { ONLINE_TEST_DISCONNECT_GRACE_MS, ONLINE_TEST_LAST_START_LEAD_MINUTES };
 
 /**
  * The declaration checklist a student must tick in full before starting.
@@ -32,6 +37,13 @@ export function consentItemsFor(test) {
         "person, website, or AI tool.",
     },
     {
+      id: "laptop_only",
+      text:
+        "I will take this test only on a laptop, preferably in Safari or Chrome. I understand that " +
+        "mobile phones, tablets, and iPads are not allowed, and attempts from those devices will not " +
+        "be considered for evaluation.",
+    },
+    {
       id: "fullscreen",
       text: "I will stay in full-screen mode for the whole test.",
     },
@@ -40,6 +52,12 @@ export function consentItemsFor(test) {
       text:
         "I will not switch tabs, windows, or applications, or minimise the browser. I understand that each " +
         `time I do, a violation is recorded, and the test is submitted automatically after ${limit} violations.`,
+    },
+    {
+      id: "stay_on_test",
+      text:
+        "I will stay on the test page with a working internet connection. If I leave, close, or refresh the page, " +
+        "or if I stay disconnected for more than 30 seconds, the test is submitted automatically and I cannot resume it.",
     },
     {
       id: "admin_review",
@@ -95,10 +113,55 @@ function sameIdSet(a = [], b = []) {
   return b.every((id) => set.has(id));
 }
 
+function isPythonQuestion(question) {
+  return String(question?.topic || "").trim().toLowerCase() === ONLINE_TEST_PYTHON_TOPIC;
+}
+
+/**
+ * Picks the frozen question IDs for a new hiring test.
+ * Banks with Python questions always contribute at least 10 of them.
+ */
+export function drawHiringTestQuestionIds(pool, wanted) {
+  const python = pool.filter(isPythonQuestion);
+  if (python.length === 0) {
+    return shuffled(pool).slice(0, wanted).map((q) => q._id);
+  }
+  if (python.length < ONLINE_TEST_MIN_PYTHON_QUESTIONS) {
+    throw appError(
+      `This bank has only ${python.length} active Python questions; ${ONLINE_TEST_MIN_PYTHON_QUESTIONS} needed.`,
+      "PYTHON_BANK_TOO_SMALL"
+    );
+  }
+  const pickedPython = shuffled(python).slice(0, ONLINE_TEST_MIN_PYTHON_QUESTIONS);
+  const pickedIds = new Set(pickedPython.map((q) => String(q._id)));
+  const rest = pool.filter((q) => !pickedIds.has(String(q._id)));
+  const remaining = wanted - ONLINE_TEST_MIN_PYTHON_QUESTIONS;
+  if (rest.length < remaining) {
+    throw appError(
+      `Bank has only ${pool.length} active questions; ${wanted} needed.`,
+      "BANK_TOO_SMALL"
+    );
+  }
+  return shuffled([...pickedPython, ...shuffled(rest).slice(0, remaining)]).map((q) => q._id);
+}
+
+export function lastStartAt(test) {
+  return new Date(new Date(test.closesAt).getTime() - ONLINE_TEST_LAST_START_LEAD_MINUTES * 60 * 1000);
+}
+
+function assertWindowLongEnough(opensAt, closesAt) {
+  if (closesAt.getTime() - opensAt.getTime() <= ONLINE_TEST_LAST_START_LEAD_MINUTES * 60 * 1000) {
+    throw appError(
+      `The test window must be longer than ${ONLINE_TEST_LAST_START_LEAD_MINUTES} minutes so students have time to start.`,
+      "INVALID_WINDOW"
+    );
+  }
+}
+
 function testWindowState(test, now = new Date()) {
   if (test.status !== "published") return "unavailable";
   if (now < test.opensAt) return "upcoming";
-  if (now >= test.closesAt) return "closed";
+  if (now > lastStartAt(test)) return "closed";
   return "open";
 }
 
@@ -174,6 +237,7 @@ const FINALIZE_FIELDS = {
   deadlineAt: 1,
   submittedAt: 1,
   submitReason: 1,
+  lastSeenAt: 1,
   answers: 1,
   violationCount: 1,
   score: 1,
@@ -227,6 +291,30 @@ async function finalizeIfExpired(attempt, now = new Date()) {
   return attempt;
 }
 
+function isDisconnected(attempt, now = new Date()) {
+  if (!attempt?.lastSeenAt) return false;
+  return now.getTime() - new Date(attempt.lastSeenAt).getTime() > ONLINE_TEST_DISCONNECT_GRACE_MS;
+}
+
+async function finalizeIfDisconnected(attempt, now = new Date()) {
+  if (attempt && attempt.status === "in_progress" && isDisconnected(attempt, now)) {
+    return finalizeAttempt({ _id: attempt._id }, "disconnected", now);
+  }
+  return attempt;
+}
+
+async function settleOpenAttempt(attempt, now = new Date()) {
+  const afterExpiry = await finalizeIfExpired(attempt, now);
+  return finalizeIfDisconnected(afterExpiry, now);
+}
+
+async function touchLastSeen(attemptId, now = new Date()) {
+  await OnlineTestAttempt.updateOne(
+    { _id: attemptId, status: "in_progress" },
+    { $set: { lastSeenAt: now } }
+  );
+}
+
 async function finalizeExpiredAttemptsForTest(testId, now = new Date()) {
   const expired = await OnlineTestAttempt.find({
     testId,
@@ -237,6 +325,17 @@ async function finalizeExpiredAttemptsForTest(testId, now = new Date()) {
     .lean();
   for (const row of expired) {
     await finalizeAttempt({ _id: row._id }, "time_up", now);
+  }
+  const staleBefore = new Date(now.getTime() - ONLINE_TEST_DISCONNECT_GRACE_MS);
+  const disconnected = await OnlineTestAttempt.find({
+    testId,
+    status: "in_progress",
+    lastSeenAt: { $ne: null, $lte: staleBefore },
+  })
+    .select({ _id: 1 })
+    .lean();
+  for (const row of disconnected) {
+    await finalizeAttempt({ _id: row._id }, "disconnected", now);
   }
   // Locked but never scored (e.g. the process stopped between the two writes).
   const unscored = await OnlineTestAttempt.find({ testId, status: "submitted", score: null })
@@ -258,6 +357,8 @@ function attemptSummary(attempt) {
     startedAt: attempt.startedAt,
     deadlineAt: attempt.deadlineAt,
     submittedAt: attempt.submittedAt,
+    submitReason: attempt.submitReason || null,
+    reviewUnlocked: Boolean(attempt.reviewUnlockedAt),
   };
 }
 
@@ -269,7 +370,9 @@ function studentTestCard(test, attempt, now) {
     institutionName: test.institutionName || "",
     opensAt: test.opensAt,
     closesAt: test.closesAt,
+    lastStartAt: lastStartAt(test),
     durationMinutes: test.durationMinutes,
+    disconnectGraceSeconds: Math.round(ONLINE_TEST_DISCONNECT_GRACE_MS / 1000),
     questionCount: questionCount(test),
     maxViolations: test.maxViolations,
     windowState: testWindowState(test, now),
@@ -281,9 +384,22 @@ export async function listTestsForStudent(user) {
   const actor = actorFromUser(user);
   const now = new Date();
   const attempts = await OnlineTestAttempt.find({ userId: actor.userId })
-    .select({ testId: 1, status: 1, startedAt: 1, deadlineAt: 1, submittedAt: 1 })
+    .select({
+      testId: 1,
+      status: 1,
+      startedAt: 1,
+      deadlineAt: 1,
+      submittedAt: 1,
+      lastSeenAt: 1,
+      submitReason: 1,
+      reviewUnlockedAt: 1,
+    })
     .lean();
-  const attemptedIds = attempts.map((a) => a.testId);
+  const settledAttempts = [];
+  for (const attempt of attempts) {
+    settledAttempts.push(await settleOpenAttempt(attempt, now));
+  }
+  const attemptedIds = settledAttempts.map((a) => a.testId);
   const tests = await OnlineTest.find({
     $or: [
       { status: "published", closesAt: { $gt: now } },
@@ -292,7 +408,7 @@ export async function listTestsForStudent(user) {
   })
     .sort({ opensAt: 1 })
     .lean();
-  const attemptByTest = new Map(attempts.map((a) => [String(a.testId), a]));
+  const attemptByTest = new Map(settledAttempts.map((a) => [String(a.testId), a]));
   return tests.map((t) => studentTestCard(t, attemptByTest.get(String(t._id)), now));
 }
 
@@ -312,9 +428,17 @@ export async function getTestForStudent(user, testId) {
   const actor = actorFromUser(user);
   const { test } = await loadVisibleTest(testId);
   let attempt = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
-    .select({ status: 1, startedAt: 1, deadlineAt: 1, submittedAt: 1 })
+    .select({
+      status: 1,
+      startedAt: 1,
+      deadlineAt: 1,
+      submittedAt: 1,
+      lastSeenAt: 1,
+      submitReason: 1,
+      reviewUnlockedAt: 1,
+    })
     .lean();
-  attempt = await finalizeIfExpired(attempt);
+  attempt = await settleOpenAttempt(attempt);
   return {
     test: studentTestCard(test, attempt, new Date()),
     profile: { name: actor.name, email: actor.email },
@@ -325,10 +449,10 @@ export async function getTestForStudent(user, testId) {
 /** `{ resumed: true }` for an open attempt, throws if it is submitted, null if there is none. */
 async function resumeExistingAttempt(test, actor, now) {
   const existing = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
-    .select({ status: 1, deadlineAt: 1 })
+    .select({ status: 1, deadlineAt: 1, lastSeenAt: 1, submittedAt: 1, submitReason: 1 })
     .lean();
   if (!existing) return null;
-  const settled = await finalizeIfExpired(existing, now);
+  const settled = await settleOpenAttempt(existing, now);
   if (settled.status === "submitted") {
     throw appError("You have already submitted this test.", "ALREADY_SUBMITTED", 409);
   }
@@ -366,6 +490,7 @@ export async function startAttempt(user, testId, body = {}, meta = {}) {
       },
       startedAt: now,
       deadlineAt: new Date(now.getTime() + test.durationMinutes * 60 * 1000),
+      lastSeenAt: now,
       questionOrder: order,
       answers: order.map((q) => ({ questionId: q.questionId })),
       totalQuestions: order.length,
@@ -384,7 +509,13 @@ export async function startAttempt(user, testId, body = {}, meta = {}) {
 function validatedStartOrder(test, questionsById, body, now) {
   const state = testWindowState(test, now);
   if (state === "upcoming") throw appError("This test has not opened yet.", "TEST_NOT_OPEN", 409);
-  if (state !== "open") throw appError("This test is closed.", "TEST_CLOSED", 409);
+  if (state !== "open") {
+    throw appError(
+      "This test is closed for new starts. Students can start only until 30 minutes before the close time.",
+      "TEST_CLOSED",
+      409
+    );
+  }
 
   if (str(body.name).length < 2) throw appError("Please enter your full name.", "INVALID_NAME");
   const code = str(body.institutionCode);
@@ -438,7 +569,7 @@ async function loadOwnAttempt(actor, testId, select) {
  */
 async function closedAttemptState(actor, testId, now) {
   const attempt = await loadOwnAttempt(actor, testId, FINALIZE_FIELDS);
-  return finalizeIfExpired(attempt, now);
+  return settleOpenAttempt(attempt, now);
 }
 
 function closedAttemptResponse(attempt) {
@@ -453,10 +584,11 @@ export async function getAttemptView(user, testId) {
   const actor = actorFromUser(user);
   const { test, questionsById } = await loadVisibleTest(testId);
   let attempt = await loadOwnAttempt(actor, testId, { violations: 0, consent: 0 });
-  attempt = await finalizeIfExpired(attempt);
+  attempt = await settleOpenAttempt(attempt);
   if (attempt.status === "submitted") {
     return { test: { id: String(test._id), title: test.title }, attempt: closedAttemptResponse(attempt) };
   }
+  await touchLastSeen(attempt._id);
 
   const items = attempt.questionOrder.map((entry) => {
     const q = questionsById.get(String(entry.questionId));
@@ -489,10 +621,27 @@ export async function getAttemptView(user, testId) {
       serverNow: new Date(),
       violationCount: attempt.violationCount,
       maxViolations: test.maxViolations,
+      disconnectGraceSeconds: Math.round(ONLINE_TEST_DISCONNECT_GRACE_MS / 1000),
       questions: items,
       answers,
     },
   };
+}
+
+export async function heartbeatAttempt(user, testId) {
+  const actor = actorFromUser(user);
+  const now = new Date();
+  let attempt = await OnlineTestAttempt.findOne({
+    testId: toObjectId(testId, "test id"),
+    userId: actor.userId,
+  })
+    .select({ status: 1, deadlineAt: 1, lastSeenAt: 1, submittedAt: 1, submitReason: 1 })
+    .lean();
+  if (!attempt) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
+  attempt = await settleOpenAttempt(attempt, now);
+  if (attempt.status === "submitted") return closedAttemptResponse(attempt);
+  await touchLastSeen(attempt._id, now);
+  return { status: "in_progress", lastSeenAt: now };
 }
 
 /**
@@ -508,6 +657,14 @@ export async function saveAnswer(user, testId, questionIdRaw, body = {}) {
     throw appError("Question is not part of this test.", "QUESTION_NOT_IN_TEST", 400);
   }
   const now = new Date();
+  const open = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
+    .select({ status: 1, deadlineAt: 1, lastSeenAt: 1, submittedAt: 1, submitReason: 1 })
+    .lean();
+  if (!open) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
+  const settled = await settleOpenAttempt(open, now);
+  if (settled.status === "submitted") {
+    throw appError("This test has already been submitted.", "ATTEMPT_CLOSED", 409);
+  }
 
   const set = { "answers.$.updatedAt": now };
   if (body.selectedOptionIds !== undefined) {
@@ -539,6 +696,7 @@ export async function saveAnswer(user, testId, questionIdRaw, body = {}) {
     await closedAttemptState(actor, testId, now);
     throw appError("This test has already been submitted.", "ATTEMPT_CLOSED", 409);
   }
+  await touchLastSeen(settled._id, now);
   return { saved: true, savedAt: now };
 }
 
@@ -548,6 +706,20 @@ export async function recordViolation(user, testId, body = {}) {
   if (!VIOLATION_TYPES.includes(type)) throw appError("Invalid violation type.", "INVALID_VIOLATION");
   const { test } = await loadVisibleTest(testId);
   const now = new Date();
+  const open = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId })
+    .select({ status: 1, deadlineAt: 1, lastSeenAt: 1, submittedAt: 1, submitReason: 1, violationCount: 1 })
+    .lean();
+  if (open) {
+    const settled = await settleOpenAttempt(open, now);
+    if (settled.status === "submitted") {
+      return {
+        violationCount: settled.violationCount,
+        maxViolations: test.maxViolations,
+        submitted: true,
+        submitReason: settled.submitReason,
+      };
+    }
+  }
 
   const updated = await OnlineTestAttempt.findOneAndUpdate(
     { testId: test._id, userId: actor.userId, status: "in_progress", deadlineAt: { $gt: now } },
@@ -578,10 +750,76 @@ export async function recordViolation(user, testId, body = {}) {
   return { violationCount: updated.violationCount, maxViolations: test.maxViolations, submitted: false };
 }
 
-export async function submitAttempt(user, testId) {
+function studentReviewOffer() {
+  return {
+    compareAtInr: 129,
+    payableInr: 49,
+    taxInclusive: true,
+    offerLabel: "New Year offer",
+  };
+}
+
+export async function getStudentReview(user, testId) {
+  const actor = actorFromUser(user);
+  const { test } = await loadVisibleTest(testId);
+  let attempt = await OnlineTestAttempt.findOne({ testId: test._id, userId: actor.userId }).lean();
+  if (!attempt) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
+  attempt = await settleOpenAttempt(attempt);
+  if (attempt.status !== "submitted") {
+    throw appError("Submit the test before viewing the score and explanations.", "ATTEMPT_OPEN", 409);
+  }
+  const offer = studentReviewOffer();
+  if (!attempt.reviewUnlockedAt) {
+    return {
+      unlocked: false,
+      offer,
+      test: { id: String(test._id), title: test.title },
+    };
+  }
+
+  const ids = attempt.questionOrder.map((q) => q.questionId);
+  const questions = await OnlineTestQuestion.find({ _id: { $in: ids } })
+    .select({ text: 1, options: 1, correctOptionIds: 1, explanation: 1 })
+    .lean();
+  const byId = new Map(questions.map((q) => [String(q._id), q]));
+  const answerById = new Map(attempt.answers.map((a) => [String(a.questionId), a]));
+  const review = attempt.questionOrder.map((entry, index) => {
+    const q = byId.get(String(entry.questionId)) || {};
+    const answer = answerById.get(String(entry.questionId)) || {};
+    const selected = answer.selectedOptionIds || [];
+    const correct = q.correctOptionIds || [];
+    const optionById = new Map((q.options || []).map((o) => [o.id, o]));
+    return {
+      number: index + 1,
+      questionId: String(entry.questionId),
+      text: q.text || "(question removed)",
+      multipleCorrect: entry.multipleCorrect === true,
+      options: (entry.optionOrder || [])
+        .filter((id) => optionById.has(id))
+        .map((id) => ({ id, text: optionById.get(id).text })),
+      selectedOptionIds: selected,
+      correctOptionIds: correct,
+      isCorrect: selected.length > 0 && sameIdSet(selected, correct),
+      explanation: String(q.explanation || "").trim(),
+    };
+  });
+
+  return {
+    unlocked: true,
+    offer,
+    test: { id: String(test._id), title: test.title },
+    score: attempt.score,
+    totalQuestions: attempt.totalQuestions,
+    timeTakenSeconds: attempt.timeTakenSeconds,
+    review,
+  };
+}
+
+export async function submitAttempt(user, testId, body = {}) {
   const actor = actorFromUser(user);
   const filter = { testId: toObjectId(testId, "test id"), userId: actor.userId };
-  const done = await finalizeAttempt(filter, "auto", new Date());
+  const reason = str(body.reason) === "left" ? "left" : "auto";
+  const done = await finalizeAttempt(filter, reason, new Date());
   if (!done) throw appError("You have not started this test.", "ATTEMPT_NOT_FOUND", 404);
   return closedAttemptResponse(done);
 }
@@ -619,6 +857,9 @@ export async function listQuestionBanks() {
         multipleCorrectCount: {
           $sum: { $cond: [{ $gt: [{ $size: "$correctOptionIds" }, 1] }, 1, 0] },
         },
+        pythonCount: {
+          $sum: { $cond: [{ $eq: ["$topic", ONLINE_TEST_PYTHON_TOPIC] }, 1, 0] },
+        },
         updatedAt: { $max: "$updatedAt" },
       },
     },
@@ -628,6 +869,7 @@ export async function listQuestionBanks() {
     bankTag: r._id,
     count: r.count,
     multipleCorrectCount: r.multipleCorrectCount,
+    pythonCount: r.pythonCount || 0,
     updatedAt: r.updatedAt,
   }));
 }
@@ -641,6 +883,7 @@ function adminTestRow(test, counts = {}) {
     accessCode: test.accessCode || "",
     opensAt: test.opensAt,
     closesAt: test.closesAt,
+    lastStartAt: lastStartAt(test),
     durationMinutes: test.durationMinutes,
     bankTag: test.bankTag || "",
     questionCount: questionCount(test),
@@ -683,6 +926,7 @@ export async function createTest(body = {}, adminEmail = "") {
   const opensAt = parseDate(body.opensAt, "Open time");
   const closesAt = parseDate(body.closesAt, "Close time");
   if (closesAt <= opensAt) throw appError("Close time must be after open time.", "INVALID_WINDOW");
+  assertWindowLongEnough(opensAt, closesAt);
 
   const institutionName = normalizeInstitutionName(body.institutionName);
   if (institutionName.length < 2) {
@@ -698,7 +942,7 @@ export async function createTest(body = {}, adminEmail = "") {
 
   const bankTag = str(body.bankTag).toLowerCase();
   if (!bankTag) throw appError("Choose a question bank.", "INVALID_BANK");
-  const pool = await OnlineTestQuestion.find({ bankTag, isActive: true }).select({ _id: 1 }).lean();
+  const pool = await OnlineTestQuestion.find({ bankTag, isActive: true }).select({ _id: 1, topic: 1 }).lean();
   const wanted = body.questionCount != null
     ? Number(body.questionCount)
     : Math.min(ONLINE_TEST_MAX_QUESTIONS, pool.length);
@@ -729,7 +973,7 @@ export async function createTest(body = {}, adminEmail = "") {
       closesAt,
       durationMinutes: ONLINE_TEST_DURATION_MINUTES,
       bankTag,
-      questionIds: shuffled(pool).slice(0, wanted).map((q) => q._id),
+      questionIds: drawHiringTestQuestionIds(pool, wanted),
       maxViolations,
       status,
       createdByEmail: str(adminEmail),
@@ -762,6 +1006,7 @@ export async function updateTest(id, body = {}) {
   if (test.closesAt <= test.opensAt) {
     throw appError("Close time must be after open time.", "INVALID_WINDOW");
   }
+  assertWindowLongEnough(test.opensAt, test.closesAt);
   if (body.maxViolations !== undefined) test.maxViolations = Number(body.maxViolations);
   if (body.status !== undefined) test.status = body.status;
   await test.save();

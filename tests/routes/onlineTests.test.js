@@ -1,5 +1,6 @@
 import request from "supertest";
 import app from "../../server.js";
+import OnlineTest from "../../models/OnlineTest.js";
 import OnlineTestQuestion from "../../models/OnlineTestQuestion.js";
 import OnlineTestAttempt from "../../models/OnlineTestAttempt.js";
 import User1 from "../../models/User1.js";
@@ -211,6 +212,29 @@ describe("online tests", () => {
       .set("Cookie", [studentCookie(1)])
       .expect(200);
     expect(submit.body).not.toHaveProperty("score");
+    const lockedReview = await request(app)
+      .get(`${BASE}/${test.id}/review`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(lockedReview.body.unlocked).toBe(false);
+    expect(lockedReview.body).not.toHaveProperty("score");
+    expect(lockedReview.body).not.toHaveProperty("review");
+    expect(lockedReview.body.offer.payableInr).toBe(49);
+    expect(lockedReview.body.offer.compareAtInr).toBe(129);
+
+    await OnlineTestAttempt.updateOne(
+      { userId: "student-1" },
+      { $set: { reviewUnlockedAt: new Date() } }
+    );
+    const unlockedReview = await request(app)
+      .get(`${BASE}/${test.id}/review`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(unlockedReview.body.unlocked).toBe(true);
+    expect(unlockedReview.body.score).toBe(1);
+    expect(unlockedReview.body.review.length).toBe(45);
+    expect(unlockedReview.body.review[0]).toHaveProperty("explanation");
+    expect(unlockedReview.body.review[0]).toHaveProperty("correctOptionIds");
 
     await request(app)
       .put(`${BASE}/${test.id}/attempt/answers/${single.questionId}`)
@@ -365,5 +389,170 @@ describe("online tests", () => {
     await seedBank(44);
     const res = await postTest({ title: "Too small", questionCount: undefined }).expect(400);
     expect(res.body.code).toBe("INVALID_QUESTION_COUNT");
+  });
+
+  it("lets students start only until 30 minutes before close", async () => {
+    await seedBank();
+    const now = Date.now();
+    await postTest({
+      title: "Too short",
+      opensAt: new Date(now).toISOString(),
+      closesAt: new Date(now + 30 * 60_000).toISOString(),
+    }).expect(400);
+
+    const open = await createOpenTest({
+      opensAt: new Date(now - 60_000).toISOString(),
+      closesAt: new Date(now + 40 * 60_000).toISOString(),
+    });
+    expect(new Date(open.lastStartAt).getTime()).toBe(new Date(open.closesAt).getTime() - 30 * 60_000);
+    await start(studentCookie(1), open.id).expect(201);
+
+    const late = await createOpenTest({
+      accessCode: "333333",
+      opensAt: new Date(now - 40 * 60_000).toISOString(),
+      closesAt: new Date(now + 20 * 60_000).toISOString(),
+    });
+    const blocked = await start(studentCookie(2), late.id, { institutionCode: "333333" }).expect(409);
+    expect(blocked.body.code).toBe("TEST_CLOSED");
+  });
+
+  it("includes at least 10 Python questions when the bank has them", async () => {
+    await seedBank(45);
+    const tooFew = Array.from({ length: 9 }, (_, i) => ({
+      text: `Python short ${i}`,
+      options: [
+        { id: "a", text: "A" },
+        { id: "b", text: "B" },
+        { id: "c", text: "C" },
+        { id: "d", text: "D" },
+      ],
+      correctOptionIds: ["b"],
+      bankTag: "unit",
+      topic: "python",
+    }));
+    await OnlineTestQuestion.insertMany(tooFew);
+    const blocked = await postTest({ title: "Too few Python" }).expect(400);
+    expect(blocked.body.code).toBe("PYTHON_BANK_TOO_SMALL");
+
+    await OnlineTestQuestion.insertMany([
+      {
+        text: "Python extra 1",
+        options: [
+          { id: "a", text: "A" },
+          { id: "b", text: "B" },
+          { id: "c", text: "C" },
+          { id: "d", text: "D" },
+        ],
+        correctOptionIds: ["a", "c"],
+        bankTag: "unit",
+        topic: "python",
+      },
+      {
+        text: "Python extra 2",
+        options: [
+          { id: "a", text: "A" },
+          { id: "b", text: "B" },
+          { id: "c", text: "C" },
+          { id: "d", text: "D" },
+        ],
+        correctOptionIds: ["b"],
+        bankTag: "unit",
+        topic: "python",
+      },
+      {
+        text: "Python extra 3",
+        options: [
+          { id: "a", text: "A" },
+          { id: "b", text: "B" },
+          { id: "c", text: "C" },
+          { id: "d", text: "D" },
+        ],
+        correctOptionIds: ["b"],
+        bankTag: "unit",
+        topic: "python",
+      },
+    ]);
+    const test = await createOpenTest({ title: "Python quota" });
+    const doc = await OnlineTest.findById(test.id).lean();
+    const drawn = await OnlineTestQuestion.find({ _id: { $in: doc.questionIds } }).lean();
+    expect(drawn).toHaveLength(45);
+    expect(drawn.filter((q) => q.topic === "python").length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("submits when the student leaves and when a disconnect lasts past the grace period", async () => {
+    await seedBank();
+    const test = await createOpenTest();
+    await start(studentCookie(3), test.id).expect(201);
+    await request(app)
+      .post(`${BASE}/${test.id}/attempt/heartbeat`)
+      .set("Cookie", [studentCookie(3)])
+      .expect(200);
+
+    await request(app)
+      .post(`${BASE}/${test.id}/attempt/submit`)
+      .set("Cookie", [studentCookie(3)])
+      .send({ reason: "left" })
+      .expect(200);
+    const left = await OnlineTestAttempt.findOne({ userId: "student-3" }).lean();
+    expect(left.status).toBe("submitted");
+    expect(left.submitReason).toBe("left");
+    await start(studentCookie(3), test.id).expect(409);
+
+    await start(studentCookie(4), test.id).expect(201);
+    await OnlineTestAttempt.updateOne(
+      { userId: "student-4" },
+      { $set: { lastSeenAt: new Date(Date.now() - 10_000) } }
+    );
+    const stillOpen = await request(app)
+      .get(`${BASE}/${test.id}/attempt`)
+      .set("Cookie", [studentCookie(4)])
+      .expect(200);
+    expect(stillOpen.body.attempt.status).toBe("in_progress");
+
+    await OnlineTestAttempt.updateOne(
+      { userId: "student-4" },
+      { $set: { lastSeenAt: new Date(Date.now() - 31_000) } }
+    );
+    const disconnected = await request(app)
+      .get(`${BASE}/${test.id}/attempt`)
+      .set("Cookie", [studentCookie(4)])
+      .expect(200);
+    expect(disconnected.body.attempt.status).toBe("submitted");
+    expect(disconnected.body.attempt.submitReason).toBe("disconnected");
+  });
+
+  it("keeps the review locked until submit, then requires payment consent to order", async () => {
+    await seedBank();
+    const test = await createOpenTest();
+    await start(studentCookie(1), test.id).expect(201);
+
+    const open = await request(app)
+      .get(`${BASE}/${test.id}/review`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(409);
+    expect(open.body.code).toBe("ATTEMPT_OPEN");
+
+    await request(app).post(`${BASE}/${test.id}/attempt/submit`).set("Cookie", [studentCookie(1)]).expect(200);
+
+    const locked = await request(app)
+      .get(`${BASE}/${test.id}/review`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(200);
+    expect(locked.body.unlocked).toBe(false);
+    expect(locked.body.offer).toEqual(
+      expect.objectContaining({
+        compareAtInr: 129,
+        payableInr: 49,
+        taxInclusive: true,
+        offerLabel: "New Year offer",
+      })
+    );
+    expect(JSON.stringify(locked.body)).not.toMatch(/correctOptionIds|explanation|"score"/);
+
+    const noConsent = await request(app)
+      .post(`${BASE}/${test.id}/review/order`)
+      .set("Cookie", [studentCookie(1)])
+      .expect(403);
+    expect(noConsent.body.code).toBe("FEATURE_CONSENT_REQUIRED");
   });
 });

@@ -4,6 +4,7 @@ import {
   formatGstCheckoutDescription,
   listBillingPlans,
   PLAN_IDS,
+  splitTaxInclusiveInr,
 } from "../../config/billingPlans.js";
 
 describe("quotePlanPurchase", () => {
@@ -68,6 +69,15 @@ describe("applyGstOnInr", () => {
   });
 });
 
+describe("splitTaxInclusiveInr", () => {
+  it("keeps the hiring-test review unlock at ₹49 including tax", () => {
+    const tax = splitTaxInclusiveInr(49);
+    expect(tax.totalInr).toBe(49);
+    expect(tax.totalPaise).toBe(4900);
+    expect(tax.baseInr + tax.gstInr).toBe(49);
+  });
+});
+
 describe("formatGstCheckoutDescription", () => {
   it("builds a Razorpay description with base and GST split", () => {
     expect(
@@ -87,6 +97,7 @@ describe("listBillingPlans", () => {
     expect(plans.map((plan) => plan.id).sort()).toEqual(
       ["all_premium", "category", "mocks", "prep_path"].sort()
     );
+    expect(plans.some((plan) => plan.id === PLAN_IDS.ONLINE_TEST_REVIEW)).toBe(false);
     const category = plans.find((plan) => plan.id === "category");
     expect(category.priceInr).toBe(249);
     expect(category.requiresCategory).toBe(false);

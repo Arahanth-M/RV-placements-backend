@@ -55,6 +55,8 @@ function normalizeItem(raw, index, defaultBank) {
     options: options.map((t, i) => ({ id: LETTERS[i].toLowerCase(), text: t })),
     correctOptionIds: unique.map((c) => c.toLowerCase()),
     bankTag,
+    topic: String(raw?.topic || "").trim().toLowerCase(),
+    explanation: String(raw?.explanation || "").trim(),
   };
 }
 

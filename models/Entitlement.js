@@ -17,6 +17,8 @@ const entitlementSchema = new mongoose.Schema(
       behavioralCoach: { type: Boolean, default: false },
       peerSessions: { type: Boolean, default: false },
     },
+    /** Company cards unlocked without granting every card, e.g. the ₹49 hiring-test review add-on. */
+    unlockedCompanyIds: { type: [String], default: [] },
     startsAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true, index: true },
     paymentOrderId: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentOrder" },

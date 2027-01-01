@@ -149,6 +149,7 @@ router.get("/access", authJWT, authorize(["student", "admin", "spc"]), async (re
         peerSessions: snapshot.summary.peerSessions === true,
         peerSessionsUntil: snapshot.summary.peerSessionsUntil,
         categories: snapshot.summary.categories,
+        unlockedCompanyIds: snapshot.summary.unlockedCompanyIds || [],
       },
       freeMockRemaining: snapshot.freeMockRemaining,
       freeMockConsumed: snapshot.freeMockConsumed === true,

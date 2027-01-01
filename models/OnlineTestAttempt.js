@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 export const VIOLATION_TYPES = ["fullscreen_exit", "tab_hidden", "window_blur"];
-export const SUBMIT_REASONS = ["manual", "time_up", "violations"];
+export const SUBMIT_REASONS = ["manual", "time_up", "violations", "left", "disconnected"];
 
 const questionOrderSchema = new mongoose.Schema(
   {
@@ -60,6 +60,8 @@ const onlineTestAttemptSchema = new mongoose.Schema(
     status: { type: String, enum: ["in_progress", "submitted"], default: "in_progress" },
     startedAt: { type: Date, required: true },
     deadlineAt: { type: Date, required: true },
+    /** Last successful in-test heartbeat. Used to detect a disconnect. */
+    lastSeenAt: { type: Date, default: null },
     submittedAt: { type: Date, default: null },
     submitReason: { type: String, enum: [...SUBMIT_REASONS, null], default: null },
     questionOrder: { type: [questionOrderSchema], default: [] },
@@ -67,6 +69,8 @@ const onlineTestAttemptSchema = new mongoose.Schema(
     violations: { type: [violationSchema], default: [] },
     violationCount: { type: Number, default: 0 },
     score: { type: Number, default: null },
+    /** Set after the student pays the separate ₹49 review unlock for this attempt. */
+    reviewUnlockedAt: { type: Date, default: null },
     totalQuestions: { type: Number, required: true },
     timeTakenSeconds: { type: Number, default: null },
     isShortlisted: { type: Boolean, default: false },

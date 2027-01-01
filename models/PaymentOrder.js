@@ -13,6 +13,8 @@ const paymentOrderSchema = new mongoose.Schema(
       enum: Object.values(PLAN_IDS),
     },
     categoryId: { type: String, trim: true, default: "" },
+    /** Set only for the separate hiring-test review unlock. */
+    onlineTestId: { type: String, trim: true, default: "" },
     listPricePaise: { type: Number, required: true, min: 0 },
     creditPaise: { type: Number, required: true, min: 0, default: 0 },
     /** Base payable after upgrade credit, before GST (paise). */
